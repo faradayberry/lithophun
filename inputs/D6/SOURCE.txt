@@ -1,0 +1,15 @@
+File: europa.png
+  Bytes: 1,461,931
+  SHA-256: 60d0ab7f514d3991c091dd426d99ba37adaf08874a8721b457b3a8ad5d9d95de
+  Format: PNG, 2048 x 1024, 8-bit grayscale, no color chunks
+Made from: Europa_Voyager_GalileoSSI_global_mosaic_500m.tif
+  Bytes: 192,777,263
+  SHA-256: a323f0c9ccb47d5af9902ea8297fe81f9a9708795645b80801f103c3f7c9a624
+  File URL: https://planetarymaps.usgs.gov/mosaic/Europa_Voyager_GalileoSSI_global_mosaic_500m.tif
+  Source page: https://astrogeology.usgs.gov/search/map/europa_voyager_galileo_ssi_global_mosaic_500m
+How: as DM-89 says. Luminance in linear light, averaged over each output cell with no-data pixels left out; turned
+  half round (the source is centered on 180 degrees); CIE L*; 0.5% of the globe had no data and was filled with the mean L* 61.92, feathered; L* stretched along a straight line from its area-weighted 1st and 99th percentiles
+  (40.03 and 79.44) to 15 and 97, clamped to 0-100, encoded as sRGB, 8 bits. Made with Python 3.14, numpy 2.5.0
+  and Pillow 12.2.0 (BOX resampling) on 7 December 2026.
+Author / credit: USGS Astrogeology Science Center, from Voyager and Galileo data (NASA/JPL)
+License: Public domain (USGS product; no access or use constraints)

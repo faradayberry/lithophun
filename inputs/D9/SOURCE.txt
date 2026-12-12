@@ -1,0 +1,15 @@
+File: enceladus.png
+  Bytes: 1,657,187
+  SHA-256: a7e8a09bf3cfb7fafd62f36771aaa7eb0079d276d7344eac75acfe36468964d0
+  Format: PNG, 2048 x 1024, 8-bit grayscale, no color chunks
+Made from: Enceladus_Cassini_mosaic_global_100m_schenk2024.tif
+  Bytes: 518,340,175
+  SHA-256: 1738c5cf8e856c7ae262d858261af0fbb32503a68a524884d36194afb23afcc5
+  File URL: https://asc-astropedia.s3.us-west-2.amazonaws.com/Enceladus/Cassini/Enceladus_Cassini_mosaic_global_100m_schenk2024.tif
+  Source page: https://astrogeology.usgs.gov/search/map/enceladus-cassini-global-mosaic-100m-schenk
+How: as DM-89 says. Luminance in linear light, averaged over each output cell with no-data pixels left out; turned
+  half round (the source is centered on 180 degrees); CIE L*; no no-data cells; L* stretched along a straight line from its area-weighted 1st and 99th percentiles
+  (83.95 and 97.85) to 15 and 97, clamped to 0-100, encoded as sRGB, 8 bits. Made with Python 3.14, numpy 2.5.0
+  and Pillow 12.2.0 (BOX resampling) on 7 December 2026.
+Author / credit: P. Schenk and W. McKinnon (2024), from Cassini data (NASA/JPL/Space Science Institute), via the USGS Astrogeology Science Center
+License: No access or use constraints; please cite the authors

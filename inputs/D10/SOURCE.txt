@@ -1,0 +1,15 @@
+File: pluto.png
+  Bytes: 817,707
+  SHA-256: ec3024d04d66e41eb444f9cdf597962dafc30bb1efc44149fbf1633332707e86
+  Format: PNG, 2048 x 1024, 8-bit grayscale, no color chunks
+Made from: Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif
+  Bytes: 309,806,463
+  SHA-256: 592b7fb0f88cafa0bedf9f33bb71e983952a250ee8577edf2abfe814b473356b
+  File URL: https://planetarymaps.usgs.gov/mosaic/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif
+  Source page: https://www.usgs.gov/media/images/pluto-global-mosaic-new-horizons-july-2017
+How: as DM-89 says. Luminance in linear light, averaged over each output cell with no-data pixels left out; turned
+  half round (the source is centered on 180 degrees); CIE L*; 23.1% of the globe had no data and was filled with the mean L* 41.85, feathered; L* stretched along a straight line from its area-weighted 1st and 99th percentiles
+  (2.31 and 80.31) to 15 and 97, clamped to 0-100, encoded as sRGB, 8 bits. Made with Python 3.14, numpy 2.5.0
+  and Pillow 12.2.0 (BOX resampling) on 7 December 2026.
+Author / credit: NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute/Lunar and Planetary Institute, via the USGS Astrogeology Science Center
+License: Public domain (marked so by USGS)

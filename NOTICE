@@ -1,0 +1,5 @@
+Lithophun
+Copyright 2026 The Lithophun Authors
+
+This product includes manifold-3d 3.2.1 (Apache License 2.0), with Clipper2 (Boost Software License 1.0) inside its WebAssembly.
+The preset maps under inputs/ are not covered by this project's license. Each map's credit and terms are in its SOURCE.txt and on the Licenses page.

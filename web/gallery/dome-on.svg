@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" role="img">
+  <title>Photo coming soon</title>
+  <!-- WR-83: a placeholder: the dome light in outline, a globe hanging by its neck and lip, seen from a little below, its light on: a warm glow fills the outline. -->
+  <radialGradient id="glow" cx="200" cy="135" r="104" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff7da"/>
+    <stop offset="0.5" stop-color="#ffe19a"/>
+    <stop offset="1" stop-color="#f4b95e"/>
+  </radialGradient>
+  <rect width="400" height="300" fill="#e1e1dd"/>
+  <path d="M152 40 A48 12 0 0 1 248 40 V47 L245 51 V60.5 A87 87 0 1 1 155 60.5 V51 L152 47 Z" fill="url(#glow)"/>
+  <g fill="none" stroke="#66665f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M159 58.2 A87 87 0 1 0 241 58.2 A45 11 0 0 0 159 58.2 Z"/>
+    <path d="M152 47 L155 51 V60.5 M248 47 L245 51 V60.5"/>
+    <path d="M152 40 A48 12 0 0 1 248 40 V47 A48 12 0 0 0 152 47 Z"/>
+  </g>
+  <text x="200" y="262" fill="#4a4a44" font-family="system-ui, sans-serif" font-size="18" text-anchor="middle">Photo coming soon</text>
+</svg>

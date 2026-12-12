@@ -1,0 +1,15 @@
+File: jupiter.png
+  Bytes: 918,007
+  SHA-256: 11ab90359b076bc15c94d7575577df59d33762a58e7d2dc5f8cd2fbcdce73b36
+  Format: PNG, 2048 x 1024, 8-bit grayscale, no color chunks
+Made from: PIA07782.tif
+  Bytes: 19,456,427
+  SHA-256: f92ffc7a2fa0235c47ec8f1f168dd36bffeb6acc318292b237878a00a48cf7d9
+  File URL: https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia07/pia07782/PIA07782.tif
+  Source page: https://science.nasa.gov/photojournal/cassinis-best-maps-of-jupiter-cylindrical-map/
+How: as DM-89 says. Luminance in linear light, averaged over each output cell with no-data pixels left out; turned
+  269 columns, putting the Great Red Spot at the center column (the source states no longitude system); CIE L*; no no-data cells; L* stretched along a straight line from its area-weighted 1st and 99th percentiles
+  (47.29 and 88.33) to 15 and 97, clamped to 0-100, encoded as sRGB, 8 bits. Made with Python 3.14, numpy 2.5.0
+  and Pillow 12.2.0 (BOX resampling) on 7 December 2026.
+Author / credit: NASA/JPL/Space Science Institute (Cassini, PIA07782, December 2000)
+License: NASA's Images and Media Usage Guidelines, as for the Earth map, and the JPL Image Use Policy (https://www.jpl.nasa.gov/jpl-image-use-policy): usable for any purpose without prior permission, with the credit line, without implied endorsement and without logos. Not covered by this project's license.

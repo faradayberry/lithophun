@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" role="img">
+  <title>Photo coming soon</title>
+  <!-- WR-83: a placeholder: the cylinder lamp in outline, its light on: a warm glow fills the outline. -->
+  <radialGradient id="glow" cx="200" cy="130" r="112" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff7da"/>
+    <stop offset="0.5" stop-color="#ffe19a"/>
+    <stop offset="1" stop-color="#f4b95e"/>
+  </radialGradient>
+  <rect width="400" height="300" fill="#e1e1dd"/>
+  <path d="M134 46 A66 16 0 0 1 266 46 V206 A66 16 0 0 1 134 206 Z" fill="url(#glow)"/>
+  <g fill="none" stroke="#66665f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M134 46 V206 A66 16 0 0 0 266 206 V46"/>
+    <ellipse cx="200" cy="46" rx="66" ry="16"/>
+  </g>
+  <text x="200" y="262" fill="#4a4a44" font-family="system-ui, sans-serif" font-size="18" text-anchor="middle">Photo coming soon</text>
+</svg>

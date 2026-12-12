@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lithophun: page not found</title>
+<!-- WR-79: the page for every address the site lacks, served with status 404. Its style sheet and its link use the
+site's root, so that it shows rightly at any address. WR-12: it loads nothing but its style sheet, and runs no script. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="page">
+<h1>Page not found</h1>
+<p>There is no page at this address.</p>
+<p><a href="/">Back to Lithophun</a></p>
+</body>
+</html>

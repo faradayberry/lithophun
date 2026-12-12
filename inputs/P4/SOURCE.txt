@@ -1,0 +1,16 @@
+File: moon.png
+  Bytes: 1,579,991
+  SHA-256: d30d856cb635d4eef487847b85ad2210a7bd77e5e1aedc71ec5b8f53ee681393
+  Format: PNG, 2048 x 1024, 8-bit grayscale, no color chunks
+Made from: lroc_color_2k.jpg (457,942 bytes,
+  SHA-256 f7130a1822681fa7512d7dcfd40db8c10b9ba4f06777910348698260ed7a2170), the CGI Moon Kit color map of
+  NASA's Scientific Visualization Studio, ID 4720, https://svs.gsfc.nasa.gov/4720. The same file was downloaded again on
+  7 December 2026 and matched this hash.
+How: That file was decoded with Windows GDI+ (System.Drawing) to 8-bit RGB. For each pixel, the sRGB channels were decoded to
+  linear light, Y = 0.2126 R + 0.7152 G + 0.0722 B, and CIE L* was computed from Y. L* was mapped along a straight
+  line taking 50 to 15 and 91 to 97 (its 1st and 99th percentiles of L*, weighted by area, cos latitude), clamped
+  to 0-100, turned back into Y, encoded as sRGB, rounded to 8 bits, and written as a grayscale PNG with Python 3.14's
+  standard library (zlib level 9).
+Author / credit: NASA's Scientific Visualization Studio (visualizer Ernie Wright, scientist Noah Petro).
+License: public domain. The SVS help page (https://svs.gsfc.nasa.gov/help/) says all its content is public
+  domain unless noted, free to download, use and redistribute.

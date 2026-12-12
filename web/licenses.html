@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lithophun licenses</title>
+<!-- WR-12: this page loads nothing but its style sheet, and runs no script. WR-78, SR-46: its own words in American
+spelling, each map's License line as its SOURCE.txt gives it (SR-44); the licence texts as their packages ship them. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<h1>Licenses</h1>
+<p><a href="./">Back to Lithophun</a></p>
+
+<section id="project-licence">
+<h2>Lithophun</h2>
+<p>Lithophun is licensed under the Apache License, version 2.0.</p>
+<p>Copyright 2026 The Lithophun Authors</p>
+<pre class="licence"><!-- PROJECT-LICENCE --></pre>
+</section>
+
+<section id="kernel-licence">
+<h2>The parts kernel: manifold-3d <!-- KERNEL-VERSION --></h2>
+<p>This site includes manifold-3d version <!-- KERNEL-VERSION --> (the files manifold.js and manifold.wasm), which unites a shade's parts into one solid. It is licensed under the Apache License, Version 2.0. Its license text follows, exactly as the package ships it. The package has no NOTICE file.</p>
+<p>The kernel's WebAssembly includes the Clipper2 library, which is licensed under the Boost Software License, Version 1.0.</p>
+<pre class="licence"><!-- KERNEL-LICENCE --></pre>
+</section>
+
+<!-- WR-72 v1.4: the two notices built into the kernel's files, word for word as web/notices/ stores them. -->
+<section id="kernel-built-in">
+<h2>Built into the kernel</h2>
+<p>The kernel's two files were made with the Emscripten compiler, which puts parts of its own runtime and of the musl C library into them. Their licenses follow.</p>
+<pre class="licence"><!-- EMSCRIPTEN-LICENSE --></pre>
+<pre class="licence"><!-- MUSL-COPYRIGHT --></pre>
+</section>
+
+<section id="map-terms">
+<h2>The dome's maps</h2>
+<p>The Moon, planet and moon maps below are not covered by Lithophun's license. Each carries its own terms, given with it.</p>
+</section>
+
+<section id="moon-map">
+<h2>The dome's Moon map</h2>
+<p>Moon map: NASA's Scientific Visualization Studio, CGI Moon Kit. The map is in the public domain. Its source page is https://svs.gsfc.nasa.gov/4720.</p>
+<p>The dome light's Moon preset loads it as the photo moon.png, made from the CGI Moon Kit's color map into a grayscale map for a white lithophane. Each pixel's CIE L*, from its luminance, was mapped along a straight line that takes L* 50 to 15 and L* 91 to 97, the map's 1st and 99th percentiles weighted by area, and clamped to 0 to 100. The result is a 2048 × 1024, 8-bit grayscale PNG.</p>
+</section>
+
+<section id="planet-maps">
+<h2>The dome's planet and moon maps</h2>
+<p>The dome light's presets for Mercury, Earth, Mars, Jupiter, Io, Europa, Ganymede, Callisto, Enceladus and Pluto each load one of the maps below, under the file name given, as the photo. Each map was made from its source map into a 2048 × 1024, 8-bit grayscale PNG for a white lithophane, in seven steps:</p>
+<ol>
+<li>Its luminance in linear light: 8-bit maps were decoded as sRGB, and the Enceladus map's floating-point values were taken as they are, divided by their 99.5th percentile.</li>
+<li>An average over each cell of the new map, leaving out the source's pixels with no data. A cell less than half covered by data counts as having no data.</li>
+<li>A turn, so that 0° longitude lies at the center column. Maps centered on 180° were turned half round. Jupiter's map, whose longitudes its source does not give, was turned so that the Great Red Spot lies at the center column.</li>
+<li>Lightness, as CIE L*.</li>
+<li>Cells with no data took the map's mean lightness, weighted by area, blended over the gap's edge by a Gaussian blur of σ 8 pixels, on the gap's side only.</li>
+<li>A straight-line stretch of the lightness from the map's own 1st and 99th percentiles, weighted by area, to 15 and 97, clamped to 0 to 100.</li>
+<li>sRGB encoding, rounded to 8 bits.</li>
+</ol>
+
+<section id="map-mercury">
+<h3>Mercury: mercury.png</h3>
+<p>Mercury map: USGS Astrogeology Science Center, from MESSENGER data (NASA/JHUAPL/Carnegie Institution of Washington).</p>
+<p>License: Public domain (USGS product; please cite the authors). Source page: https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_global_mosaic_250m.</p>
+<p>Processing: not turned, being centered on 0° already; no cells without data; lightness stretched from L* 20.6 and 64.62.</p>
+</section>
+
+<section id="map-earth">
+<h3>Earth: earth.png</h3>
+<p>Earth map: NASA Earth Observatory, Blue Marble: Next Generation (July 2004).</p>
+<p>License: NASA's Images and Media Usage Guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/, revised 27 October 2026). NASA content is generally not subject to copyright in the United States. It may be used without permission in a factual way that does not imply NASA's endorsement, with NASA acknowledged as the source and without NASA's logos. Not covered by this project's license. Source page: https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry.</p>
+<p>Processing: not turned, being centered on 0° already; no cells without data; lightness stretched from L* 1.28 and 95.0.</p>
+</section>
+
+<section id="map-mars">
+<h3>Mars: mars.png</h3>
+<p>Mars map: USGS Astrogeology Science Center, from Viking Orbiter data (NASA/JPL).</p>
+<p>License: Public domain (USGS product). Source page: https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m.</p>
+<p>Processing: not turned, being centered on 0° already; no cells without data; lightness stretched from L* 17.8 and 54.88.</p>
+</section>
+
+<section id="map-jupiter">
+<h3>Jupiter: jupiter.png</h3>
+<p>Jupiter map: NASA/JPL/Space Science Institute (Cassini, December 2000).</p>
+<p>License: NASA's Images and Media Usage Guidelines, as for the Earth map, and the JPL Image Use Policy (https://www.jpl.nasa.gov/jpl-image-use-policy): usable for any purpose without prior permission, with the credit line, without implied endorsement and without logos. Not covered by this project's license. Source page: https://science.nasa.gov/photojournal/cassinis-best-maps-of-jupiter-cylindrical-map/.</p>
+<p>Processing: turned 269 columns, so that the Great Red Spot lies at the center column; no cells without data; lightness stretched from L* 47.29 and 88.33.</p>
+</section>
+
+<section id="map-io">
+<h3>Io: io.png</h3>
+<p>Io map: USGS Astrogeology Science Center, from Galileo and Voyager data (NASA/JPL).</p>
+<p>License: Public domain (USGS product). Source page: https://astrogeology.usgs.gov/search/map/io_galileo_ssi_voyager_color_merged_global_mosaic_1km.</p>
+<p>Processing: not turned, being centered on 0° already; no cells without data; lightness stretched from L* 33.5 and 77.19.</p>
+</section>
+
+<section id="map-europa">
+<h3>Europa: europa.png</h3>
+<p>Europa map: USGS Astrogeology Science Center, from Voyager and Galileo data (NASA/JPL).</p>
+<p>License: Public domain (USGS product; no access or use constraints). Source page: https://astrogeology.usgs.gov/search/map/europa_voyager_galileo_ssi_global_mosaic_500m.</p>
+<p>Processing: turned half round; 0.5% of the globe had no data and took the mean L* 61.92; lightness stretched from L* 40.03 and 79.44.</p>
+</section>
+
+<section id="map-ganymede">
+<h3>Ganymede: ganymede.png</h3>
+<p>Ganymede map: USGS Astrogeology Science Center, from Voyager and Galileo data (NASA/JPL).</p>
+<p>License: Public domain (USGS product). Source page: https://astrogeology.usgs.gov/search/map/ganymede_voyager_galileo_ssi_global_mosaic_1km.</p>
+<p>Processing: turned half round; 0.4% of the globe had no data and took the mean L* 31.14; lightness stretched from L* 13.51 and 57.6.</p>
+</section>
+
+<section id="map-callisto">
+<h3>Callisto: callisto.png</h3>
+<p>Callisto map: USGS Astrogeology Science Center, from Galileo and Voyager data (NASA/JPL).</p>
+<p>License: Public domain (USGS product). Source page: https://astrogeology.usgs.gov/search/map/callisto_galileo_voyager_global_mosaic_1km.</p>
+<p>Processing: turned half round; 0.9% of the globe had no data and took the mean L* 24.94; lightness stretched from L* 12.72 and 53.46.</p>
+</section>
+
+<section id="map-enceladus">
+<h3>Enceladus: enceladus.png</h3>
+<p>Enceladus map: P. Schenk and W. McKinnon, from Cassini data (NASA/JPL/Space Science Institute), via the USGS Astrogeology Science Center.</p>
+<p>License: No access or use constraints; please cite the authors. Source page: https://astrogeology.usgs.gov/search/map/enceladus-cassini-global-mosaic-100m-schenk.</p>
+<p>Processing: turned half round; no cells without data; lightness stretched from L* 83.95 and 97.85.</p>
+</section>
+
+<section id="map-pluto">
+<h3>Pluto: pluto.png</h3>
+<p>Pluto map: NASA/JHUAPL/SwRI/Lunar and Planetary Institute, via the USGS Astrogeology Science Center.</p>
+<p>License: Public domain (marked so by USGS). Source page: https://www.usgs.gov/media/images/pluto-global-mosaic-new-horizons-july-2017.</p>
+<p>Processing: turned half round; 23.1% of the globe had no data, Pluto's south being in darkness when New Horizons flew past, and took the mean L* 41.85; lightness stretched from L* 2.31 and 80.31.</p>
+</section>
+</section>
+</body>
+</html>

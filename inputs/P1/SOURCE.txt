@@ -1,0 +1,12 @@
+File: P1-bad-cats-27970984816-cropped-2025.png
+  Bytes: 10,092,219
+  SHA-256: 27ebe491937f930275eebeb347b04c76094304b41f2bdb17a08b6c592a43e22d
+  Format: PNG, 2931 x 2933, 8-bit RGB, no alpha, not interlaced
+Source page: https://commons.wikimedia.org/wiki/File:%22Bad_Cats,_Bad_Cats,_What_You%27re_Gonna_Do,_What_Are_You_Gonna_Do_When_They_Come_For_You..%3F%22_(27970984816)_(2016;_cropped_2025).png
+How: the PNG as Wikimedia Commons serves it, unchanged: its SHA-1, 3849e444072a7a01747c2d06746b577061cdf4a2,
+  matches the one Commons publishes. Only its name was changed, since the original name, File:"Bad Cats, Bad Cats,
+  What You're Gonna Do, What Are You Gonna Do When They Come For You..?" (27970984816) (2016; cropped 2025).png,
+  has characters that Windows does not allow in a file name.
+Author / credit: Andy Miccone. Photo taken 30 June 2016 (Flickr photo 27970984816); the crop was uploaded to
+  Wikimedia Commons on 23 March 2025.
+License: CC0 1.0 (public-domain dedication; no attribution required)

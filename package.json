@@ -1,0 +1,23 @@
+{
+  "name": "lithophun",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Makes printable lithophanes, as 3MF or STL files, from your photos, in the browser or with Node.js.",
+  "scripts": {
+    "start": "tsc -p tsconfig.json && node tools/serve.mjs",
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test \"build/test/**/*.test.js\"",
+    "serve": "node tools/serve.mjs",
+    "site": "node tools/build-site.mjs",
+    "random-full": "node tools/random-full.mjs",
+    "cylinder": "node build/src/cli/cylinder.js"
+  },
+  "dependencies": {
+    "manifold-3d": "file:vendor/manifold-3d-3.2.1.tgz"
+  },
+  "devDependencies": {
+    "typescript": "file:vendor/typescript-5.9.3.tgz"
+  }
+}

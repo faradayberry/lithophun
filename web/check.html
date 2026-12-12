@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lithophun device check</title>
+<!-- WR-11, WR-12: everything comes from this site, and the page connects to nothing else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<h1>Device check</h1>
+<p><a href="./">Back to Lithophun</a></p>
+<p class="hint">This page finds how large a job this browser on this device can build. For the cylinder with its lamp fitter, the nightlight shade and the dome, it builds the shape at its defaults, then at about 0.5, 1, 2, 4 and 8 million triangles, and on a desktop also about 16 and 20 million, checks each one, and writes its 3MF and binary STL into memory without saving them. A shape stops at its first failure. It can take many minutes: keep the tab in front. If the browser stops and reloads the tab, the job it was on is recorded as failed and the check goes on with the next shape.</p>
+<p id="check-device" class="hint"></p>
+<div class="row">
+  <button id="check-start" type="button">Start the check</button>
+  <button id="check-copy" type="button" class="quiet">Copy the results</button>
+  <button id="check-clear" type="button" class="quiet">Clear the results</button>
+</div>
+<p id="check-status" role="status"></p>
+<textarea id="check-report" readonly aria-label="The results, as text to copy"></textarea>
+<script type="module" src="build/web/check.js"></script>
+</body>
+</html>

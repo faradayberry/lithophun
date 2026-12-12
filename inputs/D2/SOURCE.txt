@@ -1,0 +1,15 @@
+File: earth.png
+  Bytes: 817,030
+  SHA-256: 6747a59cb0377d565c1bfe579a4c5a92918b9b390049457e5ee8df5567b9f5f4
+  Format: PNG, 2048 x 1024, 8-bit grayscale, no color chunks
+Made from: world.topo.bathy.200407.3x5400x2700.jpg
+  Bytes: 2,308,798
+  SHA-256: 4f4240673a3a1b173d61b92ca4b07bac5fd17059ea5f725ba6da5a9c5386b7ba
+  File URL: https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/july/world.topo.bathy.200407.3x5400x2700.jpg
+  Source page: https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry
+How: as DM-89 says. Luminance in linear light, averaged over each output cell with no-data pixels left out; turned
+  none (already centered on 0 degrees); CIE L*; no no-data cells; L* stretched along a straight line from its area-weighted 1st and 99th percentiles
+  (1.28 and 95.0) to 15 and 97, clamped to 0-100, encoded as sRGB, 8 bits. Made with Python 3.14, numpy 2.5.0
+  and Pillow 12.2.0 (BOX resampling) on 7 December 2026.
+Author / credit: NASA Earth Observatory, Blue Marble: Next Generation, topography and bathymetry, July 2004
+License: NASA's Images and Media Usage Guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/, revised 27 October 2026). NASA content is generally not subject to copyright in the United States. It may be used without permission in a factual way that does not imply NASA's endorsement, with NASA acknowledged as the source and without NASA's logos. Not covered by this project's license.

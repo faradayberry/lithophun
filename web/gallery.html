@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lithophun gallery</title>
+<!-- WR-12, WR-82: this page loads nothing but its style sheet and its pictures, all from this site, and runs no script. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<h1>Gallery</h1>
+<p><a href="./">Back to Lithophun</a></p>
+
+<section id="gallery">
+<p>Lithophanes printed from files made with Lithophun, each shown with its light off and on.</p>
+<p>The pictures here are placeholders: photos of real prints are coming soon.</p>
+<!-- WR-82: each picture and its caption are one entry here, the only place they are listed: the build command and the
+local server take the pictures' names from this page (galleryPictures in tools/site-files.mjs). Each file is in
+web/gallery/. WR-83: until there are photos, each is a placeholder drawn for this page. -->
+<div class="gallery">
+<figure><img src="gallery/cylinder-off.svg" width="400" height="300" alt="Photo coming soon"><figcaption>Cylinder lamp, light off</figcaption></figure>
+<figure><img src="gallery/cylinder-on.svg" width="400" height="300" alt="Photo coming soon"><figcaption>Cylinder lamp, light on</figcaption></figure>
+<figure><img src="gallery/nightlight-off.svg" width="400" height="300" alt="Photo coming soon"><figcaption>Nightlight shade, light off</figcaption></figure>
+<figure><img src="gallery/nightlight-on.svg" width="400" height="300" alt="Photo coming soon"><figcaption>Nightlight shade, light on</figcaption></figure>
+<figure><img src="gallery/dome-off.svg" width="400" height="300" alt="Photo coming soon"><figcaption>Dome light, light off</figcaption></figure>
+<figure><img src="gallery/dome-on.svg" width="400" height="300" alt="Photo coming soon"><figcaption>Dome light, light on</figcaption></figure>
+</div>
+</section>
+</body>
+</html>
