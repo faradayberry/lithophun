@@ -10,8 +10,9 @@
 //    with the network off.
 // 2. Compiles the TypeScript.
 // 3. Runs every test, the short random-settings run (WR-61) included.
-// 4. Writes the site to site/: the pages, the gallery's pictures, the preset
-//    maps, the modules the pages load, the parts kernel and `_headers`, and
+// 4. Writes the site to site/: the pages, the gallery's pictures, the presets'
+//    pictures, the filament library, the modules the pages load, the parts
+//    kernel and `_headers`, and
 //    site/files.sha256 listing every file. The published site is this folder
 //    and nothing else (WR-71).
 //

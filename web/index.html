@@ -9,113 +9,116 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- PS-04: every field and button has autocomplete="off", so that no browser puts back what was in it when the page opens anew. For checkboxes and radio buttons one browser also looks at their form, so they and the selects belong to this empty one. No other field and no button does, so that Enter never submits it. -->
+<form id="choices" autocomplete="off" hidden></form>
 <header class="topbar">
   <h1>Lithophun</h1>
   <span class="muted">One photo, single color. Settings not shown keep their defaults.</span>
-  <a href="gallery.html">Gallery</a>
+  <!-- SF-01: the section of saved filament profiles opens from here too. -->
+  <div class="links"><button id="saved-open-top" type="button" class="link" autocomplete="off">Saved filament profiles</button><a href="gallery.html">Gallery</a></div>
 </header>
 
 <div id="layout" class="layout">
-  <!-- UI-10: Inputs. Everything here changes the mesh, except calibration, which makes the profiles that Tone offers. -->
+  <!-- UI-10: Inputs. Everything here changes the mesh, except Saved filament profiles and Calibrate a filament, which keep and make the profiles that the Filament tab offers. -->
   <aside id="inputs" class="panel" aria-labelledby="inputs-title">
     <div class="panel-head">
       <h2 id="inputs-title">Inputs</h2>
-      <button id="fold-inputs" class="fold" type="button" aria-controls="inputs-body" aria-expanded="true">‹</button>
+      <button id="fold-inputs" class="fold" type="button" aria-controls="inputs-body" aria-expanded="true" autocomplete="off">‹</button>
     </div>
     <div id="inputs-body" class="panel-body">
       <!-- PJ-11: a project file saved with Save project replaces the current job. -->
       <section id="project-section" class="block">
         <h3>Project</h3>
-        <div class="row"><button id="project-open" type="button" class="quiet">Open project…</button></div>
-        <input id="project-file" type="file" accept=".lthp" hidden>
+        <div class="row"><button id="project-open" type="button" class="quiet" autocomplete="off">Open project…</button></div>
+        <input id="project-file" type="file" accept=".lthp" hidden autocomplete="off">
         <p id="project-open-status" class="hint" aria-live="polite"></p>
       </section>
 
       <section id="shape-section" class="block">
         <h3 id="shape-label">Shape</h3>
         <div class="seg" role="radiogroup" aria-labelledby="shape-label">
-          <label><input type="radio" name="shape" value="cylinder" checked><span>Cylinder</span></label>
-          <label><input type="radio" name="shape" value="nightlight"><span>Nightlight shade</span></label>
-          <label><input type="radio" name="shape" value="dome"><span>Dome light</span></label>
+          <label><input type="radio" name="shape" value="cylinder" checked form="choices" autocomplete="off"><span>Cylinder</span></label>
+          <label><input type="radio" name="shape" value="nightlight" form="choices" autocomplete="off"><span>Nightlight shade</span></label>
+          <label><input type="radio" name="shape" value="dome" form="choices" autocomplete="off"><span>Dome light</span></label>
           <!-- WR-76: held back for now: it cannot be chosen, and shows "Coming soon" over it. -->
-          <label class="soon"><input type="radio" name="shape" value="colour" disabled aria-label="Color panel, coming soon"><span>Color panel</span><span class="soon-label" aria-hidden="true">Coming soon</span></label>
+          <label class="soon"><input type="radio" name="shape" value="colour" disabled aria-label="Color panel, coming soon" form="choices" autocomplete="off"><span>Color panel</span><span class="soon-label" aria-hidden="true">Coming soon</span></label>
         </div>
       </section>
 
       <section id="photo-section" class="block">
         <h3><label for="photo">Photo</label></h3>
-        <input id="photo" type="file" accept="image/png,image/jpeg">
+        <input id="photo" type="file" accept="image/png,image/jpeg" autocomplete="off">
         <div id="photo-info" class="hint"></div>
-        <p id="privacy" class="hint">Your photos stay on this device: the page sends nothing anywhere.</p>
+        <p id="privacy" class="hint">Your photos stay on this device. The page sends nothing anywhere, unless you send a filament profile to the library.</p>
       </section>
 
       <section id="cylinder-settings" class="block shape">
         <h3>Cylinder</h3>
         <div id="part-cy-size">
           <div class="field">
-            <div class="field-head"><label for="diameter-slider">Diameter</label><span class="box"><input id="diameter" type="text" inputmode="decimal" value="80"><span class="unit">mm</span></span></div>
-            <input id="diameter-slider" type="range">
+            <div class="field-head"><label for="diameter-slider">Diameter</label><span class="box"><input id="diameter" type="text" inputmode="decimal" value="80" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="diameter-slider" type="range" autocomplete="off">
             <div class="hint">The diameter of the smooth face.</div>
           </div>
           <div class="field">
-            <label class="switch-row"><span>Fit diameter to photos</span><input id="fit-diameter" type="checkbox" role="switch" class="switch"></label>
+            <label class="switch-row"><span>Fit diameter to photos</span><input id="fit-diameter" type="checkbox" role="switch" class="switch" form="choices" autocomplete="off"></label>
             <div class="hint">The photos go exactly once round; the diameter follows.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="height-slider">Height</label><span class="box"><input id="height" type="text" inputmode="decimal" value="100"><span class="unit">mm</span></span></div>
-            <input id="height-slider" type="range">
+            <div class="field-head"><label for="height-slider">Height</label><span class="box"><input id="height" type="text" inputmode="decimal" value="100" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="height-slider" type="range" autocomplete="off">
           </div>
         </div>
         <div id="part-cy-photo">
           <div class="field">
             <div class="field-head"><span class="label" id="fit-label">Photo fit</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="fit-label">
-              <label><input type="radio" name="fit" value="keep" checked><span>Keep proportions</span></label>
-              <label><input type="radio" name="fit" value="fill"><span>Fill</span></label>
+              <label><input type="radio" name="fit" value="keep" checked form="choices" autocomplete="off"><span>Keep proportions</span></label>
+              <label><input type="radio" name="fit" value="fill" form="choices" autocomplete="off"><span>Fill</span></label>
             </div>
           </div>
           <div class="field">
             <div class="field-head"><span class="label" id="repeat-label">Repeat</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="repeat-label">
-              <label><input type="radio" name="repeat" value="1" checked><span>Once round</span></label>
-              <label><input type="radio" name="repeat" value="2"><span>Twice round</span></label>
+              <label><input type="radio" name="repeat" value="1" checked form="choices" autocomplete="off"><span>Once round</span></label>
+              <label><input type="radio" name="repeat" value="2" form="choices" autocomplete="off"><span>Twice round</span></label>
             </div>
           </div>
         </div>
         <div id="part-cy-border">
           <div class="field">
-            <div class="field-head"><label for="border-width-slider">Border width</label><span class="box"><input id="border-width" type="text" inputmode="decimal" value="2"><span class="unit">mm</span></span></div>
-            <input id="border-width-slider" type="range">
+            <div class="field-head"><label for="border-width-slider">Border width</label><span class="box"><input id="border-width" type="text" inputmode="decimal" value="2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="border-width-slider" type="range" autocomplete="off">
             <div class="hint">The rim bands at the top and bottom (0: no border).</div>
           </div>
           <div class="field">
             <div class="field-head"><span class="label" id="border-style-label">Border style</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="border-style-label">
-              <label><input type="radio" name="border-style" value="thick" checked><span>Thick</span></label>
-              <label><input type="radio" name="border-style" value="thin"><span>Thin</span></label>
+              <label><input type="radio" name="border-style" value="thick" checked form="choices" autocomplete="off"><span>Thick</span></label>
+              <label><input type="radio" name="border-style" value="thin" form="choices" autocomplete="off"><span>Thin</span></label>
             </div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="border-thickness-slider">Border thickness</label><span class="box"><input id="border-thickness" type="text" inputmode="decimal" value="3"><span class="unit">mm</span></span></div>
-            <input id="border-thickness-slider" type="range">
+            <div class="field-head"><label for="border-thickness-slider">Border thickness</label><span class="box"><input id="border-thickness" type="text" inputmode="decimal" value="3" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="border-thickness-slider" type="range" autocomplete="off">
             <div class="hint">Thick style. It follows the maximum thickness until you change it.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="divider-slider">Divider width</label><span class="box"><input id="divider" type="text" inputmode="decimal" value="2"><span class="unit">mm</span></span></div>
-            <input id="divider-slider" type="range">
+            <div class="field-head"><label for="divider-slider">Divider width</label><span class="box"><input id="divider" type="text" inputmode="decimal" value="2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="divider-slider" type="range" autocomplete="off">
             <div class="hint">The strip between photos and at the seam.</div>
           </div>
         </div>
         <div id="part-cy-pitch">
           <div class="field">
-            <div class="field-head"><label for="cy-pitch-slider">Pitch</label><span class="box"><input id="cy-pitch" type="text" inputmode="decimal" value="0.2"><span class="unit">mm</span></span></div>
-            <input id="cy-pitch-slider" type="range">
+            <div class="field-head"><label for="cy-pitch-slider">Pitch</label><span class="box"><input id="cy-pitch" type="text" inputmode="decimal" value="0.2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="cy-pitch-slider" type="range" autocomplete="off">
             <div class="hint">The spacing of the thickness samples: finer is sharper, and slower to build.</div>
           </div>
         </div>
         <div id="part-cy-fitter">
           <div class="field">
-            <label class="switch-row"><span>Lamp fitter</span><input id="fitter" type="checkbox" role="switch" class="switch" checked></label>
+            <label class="switch-row"><span>Lamp fitter</span><input id="fitter" type="checkbox" role="switch" class="switch" checked form="choices" autocomplete="off"></label>
             <div class="hint">Three flat spokes at the bottom, meeting a hub ring that sits on the lamp.</div>
           </div>
         </div>
@@ -123,26 +126,26 @@
           <div id="part-cy-hub">
             <div class="key">
               <div class="field">
-                <div class="field-head"><label for="hub-hole-slider">Hub hole diameter</label><span class="box"><input id="hub-hole" type="text" inputmode="decimal" value="30"><span class="unit">mm</span></span></div>
-                <input id="hub-hole-slider" type="range">
+                <div class="field-head"><label for="hub-hole-slider">Hub hole diameter</label><span class="box"><input id="hub-hole" type="text" inputmode="decimal" value="30" autocomplete="off"><span class="unit">mm</span></span></div>
+                <input id="hub-hole-slider" type="range" autocomplete="off">
                 <div class="hint">Measure the lamp's socket or fitting with calipers, and set the hole a little larger.</div>
               </div>
             </div>
             <div class="field">
-              <div class="field-head"><label for="hub-width-slider">Hub width</label><span class="box"><input id="hub-width" type="text" inputmode="decimal" value="5"><span class="unit">mm</span></span></div>
-              <input id="hub-width-slider" type="range">
+              <div class="field-head"><label for="hub-width-slider">Hub width</label><span class="box"><input id="hub-width" type="text" inputmode="decimal" value="5" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="hub-width-slider" type="range" autocomplete="off">
               <div class="hint">From the hole to the ring's outer edge.</div>
             </div>
           </div>
           <div id="part-cy-spokes">
             <div class="field">
-              <div class="field-head"><label for="fitter-thickness-slider">Fitter thickness</label><span class="box"><input id="fitter-thickness" type="text" inputmode="decimal" value="3"><span class="unit">mm</span></span></div>
-              <input id="fitter-thickness-slider" type="range">
+              <div class="field-head"><label for="fitter-thickness-slider">Fitter thickness</label><span class="box"><input id="fitter-thickness" type="text" inputmode="decimal" value="3" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="fitter-thickness-slider" type="range" autocomplete="off">
               <div class="hint">The height of the hub and the spokes.</div>
             </div>
             <div class="field">
-              <div class="field-head"><label for="spoke-width-slider">Spoke width</label><span class="box"><input id="spoke-width" type="text" inputmode="decimal" value="6"><span class="unit">mm</span></span></div>
-              <input id="spoke-width-slider" type="range">
+              <div class="field-head"><label for="spoke-width-slider">Spoke width</label><span class="box"><input id="spoke-width" type="text" inputmode="decimal" value="6" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="spoke-width-slider" type="range" autocomplete="off">
             </div>
             <div class="note">Use an LED bulb, and keep it at least 10 mm from the wall.</div>
           </div>
@@ -151,65 +154,81 @@
 
       <section id="nightlight-settings" class="block shape" hidden>
         <h3>Nightlight shade</h3>
+        <!-- MP-01 to MP-05: the Mona Lisa loads this shape's picture of it from the site as the photo, and changes no setting. -->
+        <div class="field" id="nl-preset-field">
+          <div class="field-head"><span class="label" id="nl-preset-label">Preset</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="nl-preset-label">
+            <label><input type="radio" name="nl-preset" value="photo" checked form="choices" autocomplete="off"><span>Your photo</span></label>
+            <label><input type="radio" name="nl-preset" value="mona-lisa" form="choices" autocomplete="off"><span>Mona Lisa</span></label>
+          </div>
+          <div id="nl-preset-about" hidden>
+            <div class="hint">Mona Lisa by Leonardo da Vinci. Photo: Wilfredo Rodríguez (Wilfredor), CC0, via Wikimedia Commons.</div>
+          </div>
+          <div id="nl-preset-status" class="hint" aria-live="polite"></div>
+        </div>
         <div id="part-nl-key">
           <div class="key">
             <div class="field">
-              <div class="field-head"><label for="nl-base-slider">Base diameter</label><span class="box"><input id="nl-base" type="text" inputmode="decimal" value="18"><span class="unit">mm</span></span></div>
-              <input id="nl-base-slider" type="range">
+              <div class="field-head"><label for="nl-base-slider">Base diameter</label><span class="box"><input id="nl-base" type="text" inputmode="decimal" value="18" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="nl-base-slider" type="range" autocomplete="off">
               <div class="hint">Measure the diameter of the part the clip goes round, and the height of the gap it sits in, with calipers. Set the clip height about 0.2 mm under the gap.</div>
             </div>
             <div class="field">
-              <div class="field-head"><label for="nl-clip-height-slider">Clip height</label><span class="box"><input id="nl-clip-height" type="text" inputmode="decimal" value="1.5"><span class="unit">mm</span></span></div>
-              <input id="nl-clip-height-slider" type="range">
-              <div class="hint">The thickness of the clip plate: about 0.2 mm under the height of the gap the clip slides into.</div>
+              <div class="field-head"><label for="nl-clip-height-slider">Clip height</label><span class="box"><input id="nl-clip-height" type="text" inputmode="decimal" value="1.5" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="nl-clip-height-slider" type="range" autocomplete="off">
+              <div class="hint">The thickness of the clip plate.</div>
             </div>
           </div>
         </div>
         <div id="part-nl-size">
           <div class="field">
-            <div class="field-head"><label for="nl-width-slider">Width</label><span class="box"><input id="nl-width" type="text" inputmode="decimal" value="60"><span class="unit">mm</span></span></div>
-            <input id="nl-width-slider" type="range">
+            <div class="field-head"><label for="nl-width-slider">Width</label><span class="box"><input id="nl-width" type="text" inputmode="decimal" value="60" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="nl-width-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-height-slider">Height</label><span class="box"><input id="nl-height" type="text" inputmode="decimal" value="80"><span class="unit">mm</span></span></div>
-            <input id="nl-height-slider" type="range">
+            <div class="field-head"><label for="nl-height-slider">Height</label><span class="box"><input id="nl-height" type="text" inputmode="decimal" value="80" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="nl-height-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <label class="switch-row"><span>Lock proportions</span><input id="nl-lock" type="checkbox" role="switch" class="switch"></label>
-            <div class="hint">The picture keeps the photo's shape; width and height follow each other.</div>
+            <label class="switch-row"><span>Lock proportions</span><input id="nl-lock" type="checkbox" role="switch" class="switch" form="choices" autocomplete="off"></label>
+            <div class="hint">Width and height follow the photo's shape.</div>
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="nl-corner-slider">Corner radius</label><span class="box"><input id="nl-corner" type="text" inputmode="decimal" value="6" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="nl-corner-slider" type="range" autocomplete="off">
           </div>
         </div>
         <div id="part-nl-clip">
           <div class="field">
             <div class="field-head"><span class="label" id="nl-clip-label">Clip type</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="nl-clip-label">
-              <label><input type="radio" name="nl-clip" value="c" checked><span>C (snaps on)</span></label>
-              <label><input type="radio" name="nl-clip" value="ring"><span>Ring</span></label>
+              <label><input type="radio" name="nl-clip" value="c" checked form="choices" autocomplete="off"><span>C (snaps on)</span></label>
+              <label><input type="radio" name="nl-clip" value="ring" form="choices" autocomplete="off"><span>Ring</span></label>
             </div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-opening-slider">Opening angle</label><span class="box"><input id="nl-opening" type="text" inputmode="decimal" value="130"><span class="unit">°</span></span></div>
-            <input id="nl-opening-slider" type="range">
+            <div class="field-head"><label for="nl-opening-slider">Opening angle</label><span class="box"><input id="nl-opening" type="text" inputmode="decimal" value="130" autocomplete="off"><span class="unit">°</span></span></div>
+            <input id="nl-opening-slider" type="range" autocomplete="off">
             <div class="hint">C clip only.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-wall-slider">Clip wall</label><span class="box"><input id="nl-wall" type="text" inputmode="decimal" value="2"><span class="unit">mm</span></span></div>
-            <input id="nl-wall-slider" type="range">
+            <div class="field-head"><label for="nl-wall-slider">Clip wall</label><span class="box"><input id="nl-wall" type="text" inputmode="decimal" value="2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="nl-wall-slider" type="range" autocomplete="off">
           </div>
         </div>
         <div id="part-nl-arm">
           <div class="field">
-            <div class="field-head"><label for="nl-standoff-slider">Standoff</label><span class="box"><input id="nl-standoff" type="text" inputmode="decimal" value="22"><span class="unit">mm</span></span></div>
-            <input id="nl-standoff-slider" type="range">
+            <div class="field-head"><label for="nl-standoff-slider">Standoff</label><span class="box"><input id="nl-standoff" type="text" inputmode="decimal" value="22" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="nl-standoff-slider" type="range" autocomplete="off">
             <div class="hint">From the panel's back to the clip's center. It starts at the clip's outer radius plus the larger of 2 mm and the shoulder clearance.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-web-slider">Web height</label><span class="box"><input id="nl-web" type="text" inputmode="decimal" value="6"><span class="unit">mm</span></span></div>
-            <input id="nl-web-slider" type="range">
+            <div class="field-head"><label for="nl-web-slider">Web height</label><span class="box"><input id="nl-web" type="text" inputmode="decimal" value="6" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="nl-web-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-shoulder-slider">Shoulder clearance</label><span class="box"><input id="nl-shoulder" type="text" inputmode="decimal" value="4"><span class="unit">mm</span></span></div>
-            <input id="nl-shoulder-slider" type="range">
+            <div class="field-head"><label for="nl-shoulder-slider">Shoulder clearance</label><span class="box"><input id="nl-shoulder" type="text" inputmode="decimal" value="4" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="nl-shoulder-slider" type="range" autocomplete="off">
             <div class="hint">How far outside the clip everything stays as thin as the clip.</div>
           </div>
         </div>
@@ -217,13 +236,13 @@
           <div class="field">
             <div class="field-head"><span class="label" id="nl-fit-label">Photo fit</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="nl-fit-label">
-              <label><input type="radio" name="nl-fit" value="keep" checked><span>Keep proportions</span></label>
-              <label><input type="radio" name="nl-fit" value="fill"><span>Fill</span></label>
+              <label><input type="radio" name="nl-fit" value="keep" checked form="choices" autocomplete="off"><span>Keep proportions</span></label>
+              <label><input type="radio" name="nl-fit" value="fill" form="choices" autocomplete="off"><span>Fill</span></label>
             </div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-pitch-slider">Pitch</label><span class="box"><input id="nl-pitch" type="text" inputmode="decimal" value="0.2"><span class="unit">mm</span></span></div>
-            <input id="nl-pitch-slider" type="range">
+            <div class="field-head"><label for="nl-pitch-slider">Pitch</label><span class="box"><input id="nl-pitch" type="text" inputmode="decimal" value="0.2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="nl-pitch-slider" type="range" autocomplete="off">
             <div class="hint">The spacing of the thickness samples: finer is sharper, and slower to build.</div>
           </div>
           <div class="note">Keep at least 5 mm between the bulb and the panel. The shade is meant for night-light bulbs of 4 W or less. If the print softens, print it in PETG or use an LED bulb.</div>
@@ -235,7 +254,7 @@
         <!-- DM-80 to DM-84, DM-88 to DM-91, DM-97: each body loads its map from the site as the photo, and sets Map at its facing angle, face tilt and photo turn. -->
         <div class="field" id="dm-preset-field">
           <div class="field-head"><label for="dm-preset">Preset</label></div>
-          <select id="dm-preset">
+          <select id="dm-preset" form="choices" autocomplete="off">
             <option value="photo" selected>Your photo</option>
             <option value="moon">Moon</option>
             <option value="mercury">Mercury</option>
@@ -260,156 +279,156 @@
           <div class="hint">Measure the light kit's shade holder and the bulb with calipers.</div>
           <div id="part-dm-holder">
             <div class="field">
-              <div class="field-head"><label for="dm-holder-slider">Holder size</label><span class="box"><input id="dm-holder" type="text" inputmode="decimal" value="85"><span class="unit">mm</span></span></div>
-              <input id="dm-holder-slider" type="range">
+              <div class="field-head"><label for="dm-holder-slider">Holder size</label><span class="box"><input id="dm-holder" type="text" inputmode="decimal" value="85" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="dm-holder-slider" type="range" autocomplete="off">
               <div class="hint">The holder's inside diameter. Usual sizes are 2¼, 3¼, 4 and 6 in (57.2, 82.6, 101.6 and 152.4 mm).</div>
             </div>
             <div class="field">
-              <div class="field-head"><label for="dm-screw-offset-slider">Screw offset</label><span class="box"><input id="dm-screw-offset" type="text" inputmode="decimal" value="10"><span class="unit">mm</span></span></div>
-              <input id="dm-screw-offset-slider" type="range">
+              <div class="field-head"><label for="dm-screw-offset-slider">Screw offset</label><span class="box"><input id="dm-screw-offset" type="text" inputmode="decimal" value="10" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="dm-screw-offset-slider" type="range" autocomplete="off">
               <div class="hint">From the holder's top inside down to the middle of the thumb screws.</div>
             </div>
             <div class="field">
-              <div class="field-head"><label for="dm-screw-reach-slider">Screw reach</label><span class="box"><input id="dm-screw-reach" type="text" inputmode="decimal" value="8"><span class="unit">mm</span></span></div>
-              <input id="dm-screw-reach-slider" type="range">
+              <div class="field-head"><label for="dm-screw-reach-slider">Screw reach</label><span class="box"><input id="dm-screw-reach" type="text" inputmode="decimal" value="8" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="dm-screw-reach-slider" type="range" autocomplete="off">
               <div class="hint">How far a thumb screw reaches in from the holder's inner wall when turned fully in.</div>
             </div>
             <div class="field">
-              <div class="field-head"><label for="dm-holder-depth-slider">Holder depth</label><span class="box"><input id="dm-holder-depth" type="text" inputmode="decimal" value="20"><span class="unit">mm</span></span></div>
-              <input id="dm-holder-depth-slider" type="range">
+              <div class="field-head"><label for="dm-holder-depth-slider">Holder depth</label><span class="box"><input id="dm-holder-depth" type="text" inputmode="decimal" value="20" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="dm-holder-depth-slider" type="range" autocomplete="off">
               <div class="hint">From the holder's top inside down to its bottom rim.</div>
             </div>
           </div>
           <div id="part-dm-bulb">
             <div class="field">
-              <div class="field-head"><label for="dm-bulb-diameter-slider">Bulb diameter</label><span class="box"><input id="dm-bulb-diameter" type="text" inputmode="decimal" value="70"><span class="unit">mm</span></span></div>
-              <input id="dm-bulb-diameter-slider" type="range">
+              <div class="field-head"><label for="dm-bulb-diameter-slider">Bulb diameter</label><span class="box"><input id="dm-bulb-diameter" type="text" inputmode="decimal" value="70" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="dm-bulb-diameter-slider" type="range" autocomplete="off">
               <div class="hint">The bulb's widest diameter.</div>
             </div>
             <div class="field">
-              <div class="field-head"><label for="dm-bulb-length-slider">Bulb length</label><span class="box"><input id="dm-bulb-length" type="text" inputmode="decimal" value="120"><span class="unit">mm</span></span></div>
-              <input id="dm-bulb-length-slider" type="range">
+              <div class="field-head"><label for="dm-bulb-length-slider">Bulb length</label><span class="box"><input id="dm-bulb-length" type="text" inputmode="decimal" value="120" autocomplete="off"><span class="unit">mm</span></span></div>
+              <input id="dm-bulb-length-slider" type="range" autocomplete="off">
               <div class="hint">The bulb's length. It is taken as hanging from the holder's top inside, the lowest it can reach.</div>
             </div>
           </div>
         </div>
         <div id="part-dm-drop">
           <div class="field">
-            <div class="field-head"><label for="dm-globe-drop-slider">Globe drop</label><span class="box"><input id="dm-globe-drop" type="text" inputmode="decimal" value="0"><span class="unit">mm</span></span></div>
-            <input id="dm-globe-drop-slider" type="range">
+            <div class="field-head"><label for="dm-globe-drop-slider">Globe drop</label><span class="box"><input id="dm-globe-drop" type="text" inputmode="decimal" value="0" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-globe-drop-slider" type="range" autocomplete="off">
             <div class="hint">How far below the holder's rim the globe meets the neck. At 0 the globe starts right at the rim, and the slots, which end 2 mm above it, stay inside the holder. A few millimeters more brings them out below the rim, where warm air gets out more easily.</div>
             <div id="dm-mount" class="hint"></div>
           </div>
         </div>
         <div id="part-dm-sphere">
           <div class="field">
-            <div class="field-head"><label for="dm-sphere-slider">Sphere diameter</label><span class="box"><input id="dm-sphere" type="text" inputmode="decimal" value="150"><span class="unit">mm</span></span></div>
-            <input id="dm-sphere-slider" type="range">
+            <div class="field-head"><label for="dm-sphere-slider">Sphere diameter</label><span class="box"><input id="dm-sphere" type="text" inputmode="decimal" value="150" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-sphere-slider" type="range" autocomplete="off">
           </div>
         </div>
         <div id="part-dm-kind">
           <div class="field">
             <div class="field-head"><span class="label" id="dm-kind-label">Photo kind</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="dm-kind-label">
-              <label><input type="radio" name="dm-kind" value="disc" checked><span>Disc</span></label>
-              <label><input type="radio" name="dm-kind" value="map"><span>Map</span></label>
+              <label><input type="radio" name="dm-kind" value="disc" checked form="choices" autocomplete="off"><span>Disk</span></label>
+              <label><input type="radio" name="dm-kind" value="map" form="choices" autocomplete="off"><span>Map</span></label>
             </div>
-            <div class="hint">Disc: a round object as seen, such as the full moon. Map: a longitude-latitude map, twice as wide as tall.</div>
+            <div class="hint">Disk: a round object as seen, such as the full moon. Map: a longitude-latitude map, twice as wide as tall.</div>
           </div>
         </div>
         <div class="field" id="dm-layout-field">
-          <div class="field-head"><span class="label" id="dm-layout-label">Disc layout</span></div>
+          <div class="field-head"><span class="label" id="dm-layout-label">Disk layout</span></div>
           <div class="seg" role="radiogroup" aria-labelledby="dm-layout-label">
-            <label><input type="radio" name="dm-layout" value="half" checked><span>Half</span></label>
-            <label><input type="radio" name="dm-layout" value="wrap"><span>Wrap</span></label>
+            <label><input type="radio" name="dm-layout" value="half" checked form="choices" autocomplete="off"><span>Half</span></label>
+            <label><input type="radio" name="dm-layout" value="wrap" form="choices" autocomplete="off"><span>Wrap</span></label>
           </div>
-          <div class="hint">Half: the disc covers the half that faces it, as the object really looks. Wrap: the disc covers the whole photo area.</div>
+          <div class="hint">Half: the disk covers the half that faces it, as the object really looks. Wrap: the disk covers the whole photo area.</div>
         </div>
         <div class="field" id="dm-back-field">
           <div class="field-head"><span class="label" id="dm-back-label">Back</span></div>
           <div class="seg" role="radiogroup" aria-labelledby="dm-back-label">
-            <label><input type="radio" name="dm-back" value="repeat" checked><span>Repeat</span></label>
-            <label><input type="radio" name="dm-back" value="border"><span>Border</span></label>
+            <label><input type="radio" name="dm-back" value="repeat" checked form="choices" autocomplete="off"><span>Repeat</span></label>
+            <label><input type="radio" name="dm-back" value="border" form="choices" autocomplete="off"><span>Border</span></label>
           </div>
-          <div class="hint">Repeat: the disc again on the other half, facing the other way.</div>
+          <div class="hint">Repeat: the disk again on the other half, facing the other way.</div>
         </div>
         <div class="field" id="dm-circle-field">
-          <div class="field-head"><span class="label" id="dm-circle-label">Disc circle</span></div>
+          <div class="field-head"><span class="label" id="dm-circle-label">Disk circle</span></div>
           <div class="seg" role="radiogroup" aria-labelledby="dm-circle-label">
-            <label><input type="radio" name="dm-circle" value="auto" checked><span>Auto</span></label>
-            <label><input type="radio" name="dm-circle" value="manual"><span>Manual</span></label>
+            <label><input type="radio" name="dm-circle" value="auto" checked form="choices" autocomplete="off"><span>Auto</span></label>
+            <label><input type="radio" name="dm-circle" value="manual" form="choices" autocomplete="off"><span>Manual</span></label>
           </div>
           <div class="hint">Auto: found from the bright pixels. Manual: set below, as fractions of the photo's width.</div>
         </div>
         <div id="dm-manual-row">
           <div class="field">
-            <div class="field-head"><label for="dm-cx-slider">Circle center x</label><span class="box"><input id="dm-cx" type="text" inputmode="decimal" value="0.5"><span class="unit"></span></span></div>
-            <input id="dm-cx-slider" type="range">
+            <div class="field-head"><label for="dm-cx-slider">Circle center x</label><span class="box"><input id="dm-cx" type="text" inputmode="decimal" value="0.5" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="dm-cx-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <div class="field-head"><label for="dm-cy-slider">Circle center y</label><span class="box"><input id="dm-cy" type="text" inputmode="decimal" value="0.5"><span class="unit"></span></span></div>
-            <input id="dm-cy-slider" type="range">
+            <div class="field-head"><label for="dm-cy-slider">Circle center y</label><span class="box"><input id="dm-cy" type="text" inputmode="decimal" value="0.5" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="dm-cy-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <div class="field-head"><label for="dm-cr-slider">Circle radius</label><span class="box"><input id="dm-cr" type="text" inputmode="decimal" value="0.5"><span class="unit"></span></span></div>
-            <input id="dm-cr-slider" type="range">
+            <div class="field-head"><label for="dm-cr-slider">Circle radius</label><span class="box"><input id="dm-cr" type="text" inputmode="decimal" value="0.5" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="dm-cr-slider" type="range" autocomplete="off">
           </div>
         </div>
         <div id="part-dm-place">
           <!-- DM-50, DM-92, DM-06, DM-09: the three angles that place the photo, for both photo kinds; dragging the photo in the preview sets them too (DM-93, DM-94). -->
           <div class="field" id="dm-facing-field">
-            <div class="field-head"><label for="dm-facing-slider">Facing angle</label><span class="box"><input id="dm-facing" type="text" inputmode="decimal" value="0"><span class="unit">°</span></span></div>
-            <input id="dm-facing-slider" type="range">
+            <div class="field-head"><label for="dm-facing-slider">Facing angle</label><span class="box"><input id="dm-facing" type="text" inputmode="decimal" value="0" autocomplete="off"><span class="unit">°</span></span></div>
+            <input id="dm-facing-slider" type="range" autocomplete="off">
             <div class="hint">The direction round the dome that the photo's center faces: 0 the front, 90 the front viewer's right.</div>
           </div>
           <div class="field" id="dm-tilt-field">
-            <div class="field-head"><label for="dm-tilt-slider">Face tilt</label><span class="box"><input id="dm-tilt" type="text" inputmode="decimal" value="90"><span class="unit">°</span></span></div>
-            <input id="dm-tilt-slider" type="range">
+            <div class="field-head"><label for="dm-tilt-slider">Face tilt</label><span class="box"><input id="dm-tilt" type="text" inputmode="decimal" value="90" autocomplete="off"><span class="unit">°</span></span></div>
+            <input id="dm-tilt-slider" type="range" autocomplete="off">
             <div class="hint">How far below the horizontal the photo's center faces: 90 straight down, 0 sideways, −90 straight up.</div>
           </div>
           <div class="field" id="dm-turn-field">
-            <div class="field-head"><label for="dm-turn-slider">Photo turn</label><span class="box"><input id="dm-turn" type="text" inputmode="decimal" value="0"><span class="unit">°</span></span></div>
-            <input id="dm-turn-slider" type="range">
+            <div class="field-head"><label for="dm-turn-slider">Photo turn</label><span class="box"><input id="dm-turn" type="text" inputmode="decimal" value="0" autocomplete="off"><span class="unit">°</span></span></div>
+            <input id="dm-turn-slider" type="range" autocomplete="off">
             <div class="hint">Turns the photo about the direction its center faces, counterclockwise as seen from outside.</div>
           </div>
           <!-- DM-96: back to where the photo starts: the preset's placement, or the defaults. -->
           <div class="row small-buttons">
-            <button id="dm-reset-position" type="button" class="quiet">Reset position</button>
+            <button id="dm-reset-position" type="button" class="quiet" autocomplete="off">Reset position</button>
           </div>
         </div>
         <div id="part-dm-relief">
           <div class="field">
             <div class="field-head"><span class="label" id="dm-relief-label">Relief side</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="dm-relief-label">
-              <label><input type="radio" name="dm-relief" value="outside" checked><span>Outside</span></label>
-              <label><input type="radio" name="dm-relief" value="inside"><span>Inside</span></label>
+              <label><input type="radio" name="dm-relief" value="outside" checked form="choices" autocomplete="off"><span>Outside</span></label>
+              <label><input type="radio" name="dm-relief" value="inside" form="choices" autocomplete="off"><span>Inside</span></label>
             </div>
           </div>
         </div>
         <div id="part-dm-neck">
           <div class="field">
-            <div class="field-head"><label for="dm-neck-wall-slider">Neck wall</label><span class="box"><input id="dm-neck-wall" type="text" inputmode="decimal" value="2"><span class="unit">mm</span></span></div>
-            <input id="dm-neck-wall-slider" type="range">
+            <div class="field-head"><label for="dm-neck-wall-slider">Neck wall</label><span class="box"><input id="dm-neck-wall" type="text" inputmode="decimal" value="2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-neck-wall-slider" type="range" autocomplete="off">
             <div class="hint">The bore is the neck less twice this.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="dm-slots-slider">Neck slots</label><span class="box"><input id="dm-slots" type="text" inputmode="numeric" value="12"><span class="unit"></span></span></div>
-            <input id="dm-slots-slider" type="range">
+            <div class="field-head"><label for="dm-slots-slider">Neck slots</label><span class="box"><input id="dm-slots" type="text" inputmode="numeric" value="12" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="dm-slots-slider" type="range" autocomplete="off">
             <div class="hint">0 for none. They let warm air out.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="dm-slot-width-slider">Slot width</label><span class="box"><input id="dm-slot-width" type="text" inputmode="decimal" value="3"><span class="unit">mm</span></span></div>
-            <input id="dm-slot-width-slider" type="range">
+            <div class="field-head"><label for="dm-slot-width-slider">Slot width</label><span class="box"><input id="dm-slot-width" type="text" inputmode="decimal" value="3" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-slot-width-slider" type="range" autocomplete="off">
           </div>
           <!-- DM-101, DM-102: the slots' ends, down from the top of the lip; each follows the neck until changed. -->
           <div class="field">
-            <div class="field-head"><label for="dm-slots-from-slider">Slots from</label><span class="box"><input id="dm-slots-from" type="text" inputmode="decimal" value="6"><span class="unit">mm</span></span></div>
-            <input id="dm-slots-from-slider" type="range">
+            <div class="field-head"><label for="dm-slots-from-slider">Slots from</label><span class="box"><input id="dm-slots-from" type="text" inputmode="decimal" value="6" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-slots-from-slider" type="range" autocomplete="off">
             <div class="hint">Measured down from the top of the lip.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="dm-slots-to-slider">Slots to</label><span class="box"><input id="dm-slots-to" type="text" inputmode="decimal" value="18"><span class="unit">mm</span></span></div>
-            <input id="dm-slots-to-slider" type="range">
+            <div class="field-head"><label for="dm-slots-to-slider">Slots to</label><span class="box"><input id="dm-slots-to" type="text" inputmode="decimal" value="18" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-slots-to-slider" type="range" autocomplete="off">
             <div class="hint">Both follow the neck until you change them.</div>
           </div>
           <!-- DM-103: shown while the slots cross the thumb screws' band. -->
@@ -417,96 +436,122 @@
         </div>
         <div id="part-dm-vent">
           <div class="field">
-            <div class="field-head"><label for="dm-vent-slider">Vent hole diameter</label><span class="box"><input id="dm-vent" type="text" inputmode="decimal" value="0"><span class="unit">mm</span></span></div>
-            <input id="dm-vent-slider" type="range">
+            <div class="field-head"><label for="dm-vent-slider">Vent hole diameter</label><span class="box"><input id="dm-vent" type="text" inputmode="decimal" value="0" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-vent-slider" type="range" autocomplete="off">
             <div class="hint">0: no hole.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="dm-cap-slider">Cap band</label><span class="box"><input id="dm-cap" type="text" inputmode="decimal" value="8"><span class="unit">mm</span></span></div>
-            <input id="dm-cap-slider" type="range">
+            <div class="field-head"><label for="dm-cap-slider">Cap band</label><span class="box"><input id="dm-cap" type="text" inputmode="decimal" value="8" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-cap-slider" type="range" autocomplete="off">
             <div class="hint">Full thickness round a vent hole.</div>
           </div>
         </div>
         <div id="part-dm-finish">
           <div class="field">
-            <div class="field-head"><label for="dm-pitch-slider">Pitch</label><span class="box"><input id="dm-pitch" type="text" inputmode="decimal" value="0.3"><span class="unit">mm</span></span></div>
-            <input id="dm-pitch-slider" type="range">
+            <div class="field-head"><label for="dm-pitch-slider">Pitch</label><span class="box"><input id="dm-pitch" type="text" inputmode="decimal" value="0.3" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-pitch-slider" type="range" autocomplete="off">
             <div class="hint">The spacing of the thickness samples: finer is sharper, and slower to build.</div>
           </div>
+          <!-- DM-50, DM-104, DM-105: the pointed pole, with outside relief and no vent hole only, and its angle under it while it is on. -->
           <div class="field">
-            <div class="field-head"><label for="dm-border-width-slider">Border width</label><span class="box"><input id="dm-border-width" type="text" inputmode="decimal" value="2"><span class="unit">mm</span></span></div>
-            <input id="dm-border-width-slider" type="range">
+            <label class="switch-row"><span>Pointed pole</span><input id="dm-pointed" type="checkbox" role="switch" class="switch" form="choices" autocomplete="off"></label>
+            <div id="dm-pointed-hint" class="hint">Prints without supports: the bottom of the globe comes to a shallow point. Seen from below, the picture looks as it does on a round globe.</div>
+          </div>
+          <div class="field" id="dm-point-field" hidden>
+            <div class="field-head"><label for="dm-point-angle-slider">Point angle</label><span class="box"><input id="dm-point-angle" type="text" inputmode="decimal" value="60" autocomplete="off"><span class="unit">°</span></span></div>
+            <input id="dm-point-angle-slider" type="range" autocomplete="off">
+            <div class="hint">How far the point's sides lean from upright. 60° prints without supports with layers of 0.1 mm or finer, and 55° with layers of 0.12 mm; a smaller angle makes the point taller. <span id="dm-point-rise">At this size the point rises 11.6 mm.</span></div>
+          </div>
+          <div class="note">Use an LED bulb of 15 W or less; an incandescent or halogen bulb will soften the print. The neck slots let warm air out.</div>
+        </div>
+        <!-- DM-50 v1.16: the border's width, style and thickness, on a tab of their own after Finish (TB-02). -->
+        <div id="part-dm-border">
+          <div class="field">
+            <div class="field-head"><label for="dm-border-width-slider">Border width</label><span class="box"><input id="dm-border-width" type="text" inputmode="decimal" value="2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-border-width-slider" type="range" autocomplete="off">
             <div class="hint">The band below the neck.</div>
           </div>
           <div class="field">
             <div class="field-head"><span class="label" id="dm-border-style-label">Border style</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="dm-border-style-label">
-              <label><input type="radio" name="dm-border-style" value="thick" checked><span>Thick</span></label>
-              <label><input type="radio" name="dm-border-style" value="thin"><span>Thin</span></label>
+              <label><input type="radio" name="dm-border-style" value="thick" checked form="choices" autocomplete="off"><span>Thick</span></label>
+              <label><input type="radio" name="dm-border-style" value="thin" form="choices" autocomplete="off"><span>Thin</span></label>
             </div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="dm-border-thickness-slider">Border thickness</label><span class="box"><input id="dm-border-thickness" type="text" inputmode="decimal" value="3"><span class="unit">mm</span></span></div>
-            <input id="dm-border-thickness-slider" type="range">
+            <div class="field-head"><label for="dm-border-thickness-slider">Border thickness</label><span class="box"><input id="dm-border-thickness" type="text" inputmode="decimal" value="3" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="dm-border-thickness-slider" type="range" autocomplete="off">
             <div class="hint">Thick style. It follows the maximum thickness until you change it.</div>
           </div>
-          <div class="note">Use an LED bulb of 15 W or less; an incandescent or halogen bulb will soften the print. The neck slots let warm air out.</div>
         </div>
       </section>
 
       <section id="colour-settings" class="block shape" hidden>
         <h3>Color panel</h3>
+        <!-- MP-01 to MP-05: the Mona Lisa loads this shape's picture of it from the site as the photo, and sets Saturation to 2. -->
+        <div class="field" id="cp-preset-field">
+          <div class="field-head"><span class="label" id="cp-preset-label">Preset</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="cp-preset-label">
+            <label><input type="radio" name="cp-preset" value="photo" checked form="choices" autocomplete="off"><span>Your photo</span></label>
+            <label><input type="radio" name="cp-preset" value="mona-lisa" form="choices" autocomplete="off"><span>Mona Lisa</span></label>
+          </div>
+          <div id="cp-preset-about" hidden>
+            <div class="hint">Mona Lisa by Leonardo da Vinci. Photo: Wilfredo Rodríguez (Wilfredor), CC0, via Wikimedia Commons.</div>
+            <div class="hint">Best with a maximum thickness of 5 mm, set under Tone.</div>
+          </div>
+          <div id="cp-preset-status" class="hint" aria-live="polite"></div>
+        </div>
         <div id="part-cp-intro">
           <p class="hint">A flat panel printed lying down in four filaments. Three color layers on the picture side mix the photo's color; a white layer behind them, on the lamp's side, carries the brightness, as a white lithophane does.</p>
         </div>
         <div id="part-cp-size">
           <div class="field">
-            <div class="field-head"><label for="cp-width-slider">Width</label><span class="box"><input id="cp-width" type="text" inputmode="decimal" value="100"><span class="unit">mm</span></span></div>
-            <input id="cp-width-slider" type="range">
+            <div class="field-head"><label for="cp-width-slider">Width</label><span class="box"><input id="cp-width" type="text" inputmode="decimal" value="100" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="cp-width-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <div class="field-head"><label for="cp-height-slider">Height</label><span class="box"><input id="cp-height" type="text" inputmode="decimal" value="100"><span class="unit">mm</span></span></div>
-            <input id="cp-height-slider" type="range">
+            <div class="field-head"><label for="cp-height-slider">Height</label><span class="box"><input id="cp-height" type="text" inputmode="decimal" value="100" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="cp-height-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <label class="switch-row"><span>Lock proportions</span><input id="cp-lock" type="checkbox" role="switch" class="switch" checked></label>
+            <label class="switch-row"><span>Lock proportions</span><input id="cp-lock" type="checkbox" role="switch" class="switch" checked form="choices" autocomplete="off"></label>
             <div class="hint">The picture keeps the photo's shape; width and height follow each other.</div>
           </div>
           <div class="field">
             <div class="field-head"><span class="label" id="cp-fit-label">Photo fit</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="cp-fit-label">
-              <label><input type="radio" name="cp-fit" value="keep" checked><span>Keep proportions</span></label>
-              <label><input type="radio" name="cp-fit" value="fill"><span>Fill</span></label>
+              <label><input type="radio" name="cp-fit" value="keep" checked form="choices" autocomplete="off"><span>Keep proportions</span></label>
+              <label><input type="radio" name="cp-fit" value="fill" form="choices" autocomplete="off"><span>Fill</span></label>
             </div>
           </div>
         </div>
         <div id="part-cp-border">
           <div class="field">
-            <div class="field-head"><label for="cp-border-width-slider">Border width</label><span class="box"><input id="cp-border-width" type="text" inputmode="decimal" value="2"><span class="unit">mm</span></span></div>
-            <input id="cp-border-width-slider" type="range">
+            <div class="field-head"><label for="cp-border-width-slider">Border width</label><span class="box"><input id="cp-border-width" type="text" inputmode="decimal" value="2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="cp-border-width-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
             <div class="field-head"><span class="label" id="cp-border-style-label">Border style</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="cp-border-style-label">
-              <label><input type="radio" name="cp-border-style" value="thick" checked><span>Thick</span></label>
-              <label><input type="radio" name="cp-border-style" value="thin"><span>Thin</span></label>
+              <label><input type="radio" name="cp-border-style" value="thick" checked form="choices" autocomplete="off"><span>Thick</span></label>
+              <label><input type="radio" name="cp-border-style" value="thin" form="choices" autocomplete="off"><span>Thin</span></label>
             </div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="cp-border-thickness-slider">Border thickness</label><span class="box"><input id="cp-border-thickness" type="text" inputmode="decimal" value="3"><span class="unit">mm</span></span></div>
-            <input id="cp-border-thickness-slider" type="range">
+            <div class="field-head"><label for="cp-border-thickness-slider">Border thickness</label><span class="box"><input id="cp-border-thickness" type="text" inputmode="decimal" value="3" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="cp-border-thickness-slider" type="range" autocomplete="off">
             <div class="hint">Thick style: the white layer at the border. It follows the maximum thickness until you change it.</div>
           </div>
         </div>
         <div id="part-cp-layers">
           <div class="field">
-            <div class="field-head"><label for="cp-pitch-slider">Pitch</label><span class="box"><input id="cp-pitch" type="text" inputmode="decimal" value="0.4"><span class="unit">mm</span></span></div>
-            <input id="cp-pitch-slider" type="range">
+            <div class="field-head"><label for="cp-pitch-slider">Pitch</label><span class="box"><input id="cp-pitch" type="text" inputmode="decimal" value="0.4" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="cp-pitch-slider" type="range" autocomplete="off">
             <div class="hint">The spacing of the samples: finer is sharper, and slower to build.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="cp-layer-height-slider">Layer height</label><span class="box"><input id="cp-layer-height" type="text" inputmode="decimal" value="0.08"><span class="unit">mm</span></span></div>
-            <input id="cp-layer-height-slider" type="range">
+            <div class="field-head"><label for="cp-layer-height-slider">Layer height</label><span class="box"><input id="cp-layer-height" type="text" inputmode="decimal" value="0.08" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="cp-layer-height-slider" type="range" autocomplete="off">
             <div class="hint">Every layer prints at this height, the first included, and every boundary between the four filaments lies on a whole layer.</div>
           </div>
         </div>
@@ -515,24 +560,26 @@
       <section id="colour-filaments" class="block shape" hidden>
         <h3>Color filaments</h3>
         <div id="part-cf-intro">
-          <p class="hint">Three translucent filaments that mix into color: cyan, magenta and yellow by default. Measure your own with a color strip under Filament calibration, or pick the color a 0.4 mm layer of each shows with white light behind it.</p>
+          <p class="hint">Three translucent filaments that mix into color: cyan, magenta and yellow by default. Measure your own with the color strip, under Calibrate a filament on the Filament tab, or pick the color a 0.4 mm layer of each shows with white light behind it.</p>
         </div>
         <div id="part-cf-slots">
           <div class="field">
             <div class="field-head"><label for="cf-slot1">Filament 1</label><span id="cf-swatch1" class="swatch" aria-hidden="true"></span></div>
-            <select id="cf-slot1"></select>
-            <div id="cf-pick1-row" class="row small-buttons" hidden><input id="cf-pick1" type="color" value="#7cdaed" aria-label="Filament 1, color through 0.4 mm"><button id="cf-keep1" type="button" class="quiet">Save as profile</button></div>
+            <select id="cf-slot1" form="choices" autocomplete="off"></select>
+            <div id="cf-pick1-row" class="row small-buttons" hidden><input id="cf-pick1" type="color" value="#7cdaed" aria-label="Filament 1, color through 0.4 mm" autocomplete="off"><button id="cf-keep1" type="button" class="quiet" autocomplete="off">Save as profile</button></div>
           </div>
           <div class="field">
             <div class="field-head"><label for="cf-slot2">Filament 2</label><span id="cf-swatch2" class="swatch" aria-hidden="true"></span></div>
-            <select id="cf-slot2"></select>
-            <div id="cf-pick2-row" class="row small-buttons" hidden><input id="cf-pick2" type="color" value="#e77ccb" aria-label="Filament 2, color through 0.4 mm"><button id="cf-keep2" type="button" class="quiet">Save as profile</button></div>
+            <select id="cf-slot2" form="choices" autocomplete="off"></select>
+            <div id="cf-pick2-row" class="row small-buttons" hidden><input id="cf-pick2" type="color" value="#e77ccb" aria-label="Filament 2, color through 0.4 mm" autocomplete="off"><button id="cf-keep2" type="button" class="quiet" autocomplete="off">Save as profile</button></div>
           </div>
           <div class="field">
             <div class="field-head"><label for="cf-slot3">Filament 3</label><span id="cf-swatch3" class="swatch" aria-hidden="true"></span></div>
-            <select id="cf-slot3"></select>
-            <div id="cf-pick3-row" class="row small-buttons" hidden><input id="cf-pick3" type="color" value="#f3ed6d" aria-label="Filament 3, color through 0.4 mm"><button id="cf-keep3" type="button" class="quiet">Save as profile</button></div>
+            <select id="cf-slot3" form="choices" autocomplete="off"></select>
+            <div id="cf-pick3-row" class="row small-buttons" hidden><input id="cf-pick3" type="color" value="#f3ed6d" aria-label="Filament 3, color through 0.4 mm" autocomplete="off"><button id="cf-keep3" type="button" class="quiet" autocomplete="off">Save as profile</button></div>
           </div>
+          <!-- CO-63, SF-31: what Save as profile did. -->
+          <div id="cf-status" class="hint"></div>
           <p id="cf-picked-note" class="hint" hidden>A measured color profile is more accurate than a picked color.</p>
         </div>
         <div id="part-cf-mix-wheel">
@@ -544,26 +591,15 @@
         </div>
         <div id="part-cf-mix">
           <div class="field">
-            <div class="field-head"><label for="cf-saturation-slider">Saturation</label><span class="box"><input id="cf-saturation" type="text" inputmode="decimal" value="1"><span class="unit"></span></span></div>
-            <input id="cf-saturation-slider" type="range">
+            <div class="field-head"><label for="cf-saturation-slider">Saturation</label><span class="box"><input id="cf-saturation" type="text" inputmode="decimal" value="1" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="cf-saturation-slider" type="range" autocomplete="off">
             <div class="hint">A factor on the photo's colorfulness: 0 is gray, 1 as the photo, 2 twice as strong.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="cf-tc-slider">Color layer maximum</label><span class="box"><input id="cf-tc" type="text" inputmode="decimal" value="0.8"><span class="unit">mm</span></span></div>
-            <input id="cf-tc-slider" type="range">
+            <div class="field-head"><label for="cf-tc-slider">Color layer maximum</label><span class="box"><input id="cf-tc" type="text" inputmode="decimal" value="0.8" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="cf-tc-slider" type="range" autocomplete="off">
             <div class="hint">The thickest each color layer may be. Each is at least one layer everywhere.</div>
           </div>
-        </div>
-        <div id="part-cf-saved">
-          <h4>Saved color profiles</h4>
-          <div class="row"><select id="cf-saved" aria-label="Saved color profiles"></select></div>
-          <div class="row small-buttons">
-            <button id="cf-delete" type="button" class="quiet" disabled>Delete profile</button>
-            <button id="cf-save-file" type="button" class="quiet" disabled>Save profile file</button>
-            <button id="cf-load-file" type="button" class="quiet">Load profile file</button>
-          </div>
-          <div id="cf-status" class="hint"></div>
-          <input id="cf-file" type="file" accept=".json,application/json" hidden>
         </div>
       </section>
 
@@ -575,22 +611,22 @@
         </div>
         <div id="part-tone-thickness">
           <div class="field">
-            <div class="field-head"><label for="t-min-slider">Minimum thickness</label><span class="box"><input id="t-min" type="text" inputmode="decimal" value="0.8"><span class="unit">mm</span></span></div>
-            <input id="t-min-slider" type="range">
+            <div class="field-head"><label for="t-min-slider">Minimum thickness</label><span class="box"><input id="t-min" type="text" inputmode="decimal" value="0.8" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="t-min-slider" type="range" autocomplete="off">
             <div class="hint">The wall where the photo is brightest.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="t-max-slider">Maximum thickness</label><span class="box"><input id="t-max" type="text" inputmode="decimal" value="3"><span class="unit">mm</span></span></div>
-            <input id="t-max-slider" type="range">
+            <div class="field-head"><label for="t-max-slider">Maximum thickness</label><span class="box"><input id="t-max" type="text" inputmode="decimal" value="3" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="t-max-slider" type="range" autocomplete="off">
             <div class="hint">The wall where it is darkest: at least 0.2 mm more than the minimum.</div>
           </div>
         </div>
         <div id="tone-curve-field" class="field">
           <div class="field-head"><span class="label" id="tone-curve-label">Tone curve</span></div>
           <div class="seg" role="radiogroup" aria-labelledby="tone-curve-label">
-            <label><input type="radio" name="tone-curve" value="linear" checked><span>Linear</span></label>
-            <label><input type="radio" name="tone-curve" value="perceptual"><span>Perceptual</span></label>
-            <label><input type="radio" name="tone-curve" value="transmission"><span>Transmission</span></label>
+            <label><input type="radio" name="tone-curve" value="linear" checked form="choices" autocomplete="off"><span>Linear</span></label>
+            <label><input type="radio" name="tone-curve" value="perceptual" form="choices" autocomplete="off"><span>Perceptual</span></label>
+            <label><input type="radio" name="tone-curve" value="transmission" form="choices" autocomplete="off"><span>Transmission</span></label>
           </div>
           <div class="hint">Linear: thickness in proportion to the photo's gray value; it needs no profile. Perceptual: equal steps of lightness in the photo give equal steps of lightness in the light that passes. Transmission: the light that passes rises in a straight line with the photo's brightness.</div>
           <div id="linear-note" class="note" hidden>With Linear, the filament profile does not change the shape; it changes only the lit preview.</div>
@@ -598,75 +634,63 @@
         <div id="polarity-field" class="field">
           <div class="field-head"><span class="label" id="polarity-label">Polarity</span></div>
           <div class="seg" role="radiogroup" aria-labelledby="polarity-label">
-            <label><input type="radio" name="polarity" value="positive" checked><span>Positive</span></label>
-            <label><input type="radio" name="polarity" value="negative"><span>Negative</span></label>
+            <label><input type="radio" name="polarity" value="positive" checked form="choices" autocomplete="off"><span>Positive</span></label>
+            <label><input type="radio" name="polarity" value="negative" form="choices" autocomplete="off"><span>Negative</span></label>
           </div>
           <div class="hint">Positive: dark is thick, for back-lit use. Negative: dark is thin, a front-lit relief.</div>
         </div>
         <div id="part-tone-adjust">
           <div class="field">
-            <div class="field-head"><label for="brightness-slider">Brightness</label><span class="box"><input id="brightness" type="text" inputmode="decimal" value="0"><span class="unit"></span></span></div>
-            <input id="brightness-slider" type="range">
+            <div class="field-head"><label for="brightness-slider">Brightness</label><span class="box"><input id="brightness" type="text" inputmode="decimal" value="0" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="brightness-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <div class="field-head"><label for="contrast-slider">Contrast</label><span class="box"><input id="contrast" type="text" inputmode="decimal" value="0"><span class="unit"></span></span></div>
-            <input id="contrast-slider" type="range">
+            <div class="field-head"><label for="contrast-slider">Contrast</label><span class="box"><input id="contrast" type="text" inputmode="decimal" value="0" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="contrast-slider" type="range" autocomplete="off">
           </div>
           <div class="field">
-            <div class="field-head"><label for="gamma-slider">Gamma</label><span class="box"><input id="gamma" type="text" inputmode="decimal" value="1"><span class="unit"></span></span></div>
-            <input id="gamma-slider" type="range">
+            <div class="field-head"><label for="gamma-slider">Gamma</label><span class="box"><input id="gamma" type="text" inputmode="decimal" value="1" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="gamma-slider" type="range" autocomplete="off">
             <div class="hint">Over 1 lightens the mid-tones.</div>
           </div>
         </div>
-        <div id="part-tone-profile">
-          <div class="field">
-            <div class="field-head"><label for="tone-profile">Filament profile</label><span id="light-ratio" class="hint"></span></div>
-            <select id="tone-profile">
-              <option value="generic-white" selected>Generic white (provisional)</option>
-            </select>
-            <div class="hint">How much light a wall of each thickness lets through. Perceptual and Transmission use it, and so does the lit preview. The light ratio is how much more light the thinnest wall passes than the thickest. Measure your own filament with Calibrate a filament, below.</div>
-          </div>
-        </div>
         <div id="part-tone-reset">
-          <div class="row small-buttons"><button id="tone-reset" type="button" class="quiet">Reset tone</button><span class="hint">Back to the defaults and the generic white profile. Saved profiles stay.</span></div>
+          <div class="row small-buttons"><button id="tone-reset" type="button" class="quiet" autocomplete="off">Reset tone</button><span class="hint">Back to the defaults and the generic white profile. Saved profiles stay.</span></div>
         </div>
       </section>
 
+      <!-- SF-30: the filament profile in use, and the two that open in the middle of the page, in place of the preview (SF-01, TB-11). -->
       <section id="calibration" class="block">
-        <h3>Filament calibration</h3>
-        <!-- TB-11: calibrating opens in the middle of the page, in place of the preview. -->
-        <div id="part-cal-open">
-          <div class="row"><button id="cal-open" type="button">Calibrate a filament</button></div>
-          <p class="hint">Print a strip, photograph it against a white screen, and save the light it lets through as a filament profile. It opens in the middle of the page.</p>
+        <h3>Filament</h3>
+        <div class="field">
+          <div class="field-head"><label for="tone-profile">Filament profile</label><span id="light-ratio" class="hint"></span></div>
+          <select id="tone-profile" form="choices" autocomplete="off">
+            <option value="generic-white" selected>Generic white (provisional)</option>
+          </select>
+          <div class="hint">How much light a wall of each thickness lets through. Perceptual and Transmission use it, and so does the lit preview. The light ratio is how much more light the thinnest wall passes than the thickest. Measure your own filament with Calibrate a filament, below.</div>
         </div>
-        <div id="part-cal-profiles">
-          <h4>Saved profiles</h4>
-          <p class="hint">Delete and Save profile file act on the filament profile chosen above. Load profile file adds one and chooses it.</p>
-          <div class="row small-buttons">
-            <button id="profile-delete" type="button" class="quiet" disabled>Delete profile</button>
-            <button id="profile-save-file" type="button" class="quiet" disabled>Save profile file</button>
-            <button id="profile-load-file" type="button" class="quiet">Load profile file</button>
-          </div>
-          <div id="profile-status" class="hint"></div>
-          <input id="profile-file" type="file" accept=".json,application/json" hidden>
-        </div>
+        <div class="row"><button id="saved-open" type="button" autocomplete="off">Saved filament profiles</button></div>
+        <p class="hint">See the ones you saved, rename them, back them up to a file or delete them, or load one from a file.</p>
+        <div class="row"><button id="cal-open" type="button" autocomplete="off">Calibrate a filament</button></div>
+        <p class="hint">Print a strip, photograph it against a white screen, and save the light it lets through as a filament profile.</p>
+        <p class="hint">Both open in the middle of the page.</p>
       </section>
     </div>
   </aside>
 
-  <!-- UI-11: the preview; or, in its place, calibrating a filament (TB-11). -->
+  <!-- UI-11: the preview; or, in its place, calibrating a filament (TB-11) or the saved filament profiles (SF-01). -->
   <main id="centre" aria-label="Preview">
     <canvas id="preview" aria-label="3D preview of the shade with its lamp"></canvas>
     <div id="preview-empty">Choose a photo under Inputs; the preview appears here.</div>
     <div id="preview-buttons" class="overlay top" hidden>
-      <button id="pv-front" type="button">Front</button>
-      <button id="pv-side" type="button">Side</button>
-      <button id="pv-below" type="button">Below</button>
-      <button id="pv-reset" type="button">Reset view</button>
+      <button id="pv-front" type="button" autocomplete="off">Front</button>
+      <button id="pv-side" type="button" autocomplete="off">Side</button>
+      <button id="pv-below" type="button" autocomplete="off">Below</button>
+      <button id="pv-reset" type="button" autocomplete="off">Reset view</button>
       <!-- DM-93: the dome's Move photo button stays pressed until it is pressed again; it starts pressed. -->
-      <button id="pv-move" type="button" aria-pressed="true" hidden>Move photo</button>
+      <button id="pv-move" type="button" aria-pressed="true" hidden autocomplete="off">Move photo</button>
       <!-- PP-01: Print pitch builds the preview at the job's own pitch (PP-02). A pill: outlined while off, filled while on; it starts off. -->
-      <button id="pv-print-pitch" type="button" class="pill" aria-pressed="false">Print pitch</button>
+      <button id="pv-print-pitch" type="button" class="pill" aria-pressed="false" autocomplete="off">Print pitch</button>
       <span id="pv-drag-hint" class="hint">Drag to turn, scroll to zoom.</span>
     </div>
     <div class="overlay bottom"><p id="pv-move-hint" hidden>Drag the dome to move the photo round it, or Shift-drag to turn it. Drag outside the dome to turn the view.</p><p id="pv-status"></p><p id="pv-pitch-note" hidden></p></div>
@@ -674,7 +698,7 @@
     <div id="cal-view" role="region" aria-labelledby="cal-title" hidden>
       <div class="cal-bar">
         <h2 id="cal-title">Calibrate a filament</h2>
-        <button id="cal-close" type="button" class="quiet">Close</button>
+        <button id="cal-close" type="button" class="quiet" autocomplete="off">Close</button>
       </div>
       <div id="cal-body">
         <p class="hint">Measure how much light your own filament lets through, on your own printer, and save it as a filament profile. A phone camera's own processing makes the reading approximate, but it measures your filament, where the generic profile is a guess.</p>
@@ -683,18 +707,18 @@
           <div class="field">
             <div class="field-head"><span class="label" id="cal-kind-label">Strip</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="cal-kind-label">
-              <label><input type="radio" name="cal-kind" value="white" checked><span>White strip</span></label>
+              <label><input type="radio" name="cal-kind" value="white" checked form="choices" autocomplete="off"><span>White strip</span></label>
               <!-- WR-76: held back for now with the color panel: it cannot be chosen, and shows "Coming soon" over it. -->
-              <label class="soon"><input type="radio" name="cal-kind" value="colour" disabled aria-label="Color strip, coming soon"><span>Color strip</span><span class="soon-label" aria-hidden="true">Coming soon</span></label>
+              <label class="soon"><input type="radio" name="cal-kind" value="colour" disabled aria-label="Color strip, coming soon" form="choices" autocomplete="off"><span>Color strip</span><span class="soon-label" aria-hidden="true">Coming soon</span></label>
             </div>
             <!-- WR-76: this hint speaks only of the color strip, so it stays hidden while the strip is held back. -->
             <div id="cal-colour-hint" class="hint" hidden>A color strip, for one of the color panel's filaments, is read channel by channel and saved among the color filaments' profiles. Its steps are layers of the color panel's layer height.</div>
           </div>
           <div id="cal-white-strip">
             <div class="row">
-              <button id="strip-3mf" type="button">Export strip 3MF</button>
-              <button id="strip-stl" type="button">Export strip STL</button>
-              <button id="strip-guide" type="button" class="quiet">Printing guide</button>
+              <button id="strip-3mf" type="button" autocomplete="off">Export strip 3MF</button>
+              <button id="strip-stl" type="button" autocomplete="off">Export strip STL</button>
+              <button id="strip-guide" type="button" class="quiet" autocomplete="off">Printing guide</button>
             </div>
             <div id="strip-note" class="note"></div>
             <p id="strip-status" class="hint"></p>
@@ -702,9 +726,9 @@
           <div id="cal-colour-strip" hidden>
             <p class="hint">For one color filament: twelve steps of 1 to 12 layers at the color panel's layer height. Print one per filament.</p>
             <div class="row">
-              <button id="cstrip-3mf" type="button">Export color strip 3MF</button>
-              <button id="cstrip-stl" type="button">Export color strip STL</button>
-              <button id="cstrip-guide" type="button" class="quiet">Printing guide</button>
+              <button id="cstrip-3mf" type="button" autocomplete="off">Export color strip 3MF</button>
+              <button id="cstrip-stl" type="button" autocomplete="off">Export color strip STL</button>
+              <button id="cstrip-guide" type="button" class="quiet" autocomplete="off">Printing guide</button>
             </div>
             <div id="cstrip-note" class="note"></div>
             <p id="cstrip-status" class="hint"></p>
@@ -712,18 +736,20 @@
         </section>
         <section class="cal-step">
           <h3>2. Photograph it</h3>
-          <div class="row small-buttons"><button id="white-window-open" type="button" class="quiet">White window</button><span class="hint">A black screen with a white area to hold the strip against. Arrow keys or sliders size it; Esc closes it.</span></div>
+          <div class="row small-buttons"><button id="white-window-open" type="button" class="quiet" autocomplete="off">White window</button><span class="hint">A black screen with a white area to hold the strip against. Arrow keys or sliders size it; Esc closes it.</span></div>
           <ol id="photo-steps"></ol>
         </section>
-        <section class="cal-step">
+        <section id="cal-step3" class="cal-step">
           <h3>3. Read it</h3>
+          <!-- LB-28: while the calibration adds a photo to a saved profile, this line starts step 3. -->
+          <p id="cal-adding" hidden></p>
           <div class="field">
             <div class="field-head"><label for="cal-photo">Strip photo</label></div>
-            <input id="cal-photo" type="file" accept="image/png,image/jpeg">
+            <input id="cal-photo" type="file" accept="image/png,image/jpeg" autocomplete="off">
             <div id="cal-photo-info" class="hint"></div>
           </div>
           <div id="cal-reading" hidden>
-            <div class="row small-buttons"><p id="cal-help"></p><button id="cal-restart" type="button" class="quiet">Click the corners again</button></div>
+            <div class="row small-buttons"><p id="cal-help"></p><button id="cal-restart" type="button" class="quiet" autocomplete="off">Click the corners again</button></div>
             <div id="cal-stage"><canvas id="cal-canvas" aria-label="The strip photo, with its corners and its 36 measuring and reference boxes"></canvas></div>
           </div>
           <div id="cal-result" hidden>
@@ -733,20 +759,52 @@
             </table>
             <p id="cal-ratio"></p>
             <ul id="cal-problems"></ul>
+            <!-- LB-28, LB-29: while it adds a photo to a saved profile, the button that adds it, and under it why it was not added. -->
+            <div id="cal-add-row" class="row" hidden><button id="cal-add-photo" type="button" autocomplete="off">Add the photo</button></div>
+            <p id="cal-add-said" class="bad" role="status"></p>
+            <p id="cal-add-or" hidden>Or save this reading as a profile of its own:</p>
             <div class="field">
               <div class="field-head"><label for="cal-name">Profile name</label></div>
-              <div class="row"><input id="cal-name" type="text"><button id="cal-save" type="button" disabled>Save profile</button></div>
+              <div class="row"><input id="cal-name" type="text" autocomplete="off"><button id="cal-save" type="button" disabled autocomplete="off">Save profile</button></div>
             </div>
           </div>
           <p id="cal-saved" class="hint"></p>
         </section>
       </div>
     </div>
+    <!-- SF-01 to SF-16: the saved filament profiles, in place of the preview until Close. The script puts in the groups of cards: Built in after the hint on backups, the others ahead of it. -->
+    <div id="saved-view" role="region" aria-labelledby="saved-title" hidden>
+      <div class="cal-bar">
+        <h2 id="saved-title">Saved filament profiles</h2>
+        <button id="saved-close" type="button" class="quiet" autocomplete="off">Close</button>
+        <p id="saved-status" role="status"></p>
+      </div>
+      <div id="saved-body">
+        <div class="cards">
+          <!-- LB-01: the note on sending a profile to the library, set apart by a border, ahead of the introduction. -->
+          <section id="library-note" aria-labelledby="library-note-title">
+            <h3 id="library-note-title">Sending a profile to the library</h3>
+            <p>The Lithophun library, at the end of this section, offers everyone the profiles that people measured and sent in. Every profile sent in must:</p>
+            <ul>
+              <li>be named [Manufacturer] [Material type] [Material name] [Printer used] [Temperature used, °C] [Nozzle size, mm], for example "Sunlu PLA Meta White Bambu X1C 202 0.4";</li>
+              <li>include the photo of the calibration strip it was measured from.</li>
+            </ul>
+            <p>Submit to library, on the card of a profile you saved, builds the name from its six parts and puts the photo in the file you send. If the profile has no photo yet, Submit to library first asks for that photo and checks it against the profile. Each profile is checked by hand before it is added.</p>
+          </section>
+          <p id="saved-intro"></p>
+          <div class="row"><button id="saved-calibrate" type="button" autocomplete="off">Calibrate a filament</button><button id="saved-load" type="button" class="quiet" autocomplete="off">Load profile file</button></div>
+          <!-- LB-18: photos too, chosen with their profile file; LB-28: Add photo's own chooser, for one photo. -->
+          <input id="saved-file" type="file" accept=".json,application/json,image/png,image/jpeg" multiple hidden autocomplete="off">
+          <input id="saved-photo" type="file" accept="image/png,image/jpeg" hidden autocomplete="off">
+          <p id="saved-backups" class="hint" hidden></p>
+        </div>
+      </div>
+    </div>
     <!-- TB-12: the validator's checks, over the preview, in a box of their own that scrolls. -->
     <div id="checks-box" role="dialog" aria-labelledby="checks-title" hidden>
       <div class="checks-head">
         <h2 id="checks-title">Validator checks</h2>
-        <button id="checks-close" type="button" class="quiet">Close</button>
+        <button id="checks-close" type="button" class="quiet" autocomplete="off">Close</button>
       </div>
       <ul id="checks"></ul>
     </div>
@@ -756,7 +814,7 @@
   <aside id="outputs" class="panel" aria-labelledby="outputs-title">
     <div class="panel-head">
       <h2 id="outputs-title">Outputs</h2>
-      <button id="fold-outputs" class="fold" type="button" aria-controls="outputs-body" aria-expanded="true">›</button>
+      <button id="fold-outputs" class="fold" type="button" aria-controls="outputs-body" aria-expanded="true" autocomplete="off">›</button>
     </div>
     <div id="outputs-body" class="panel-body">
       <section id="lighting" class="block">
@@ -764,38 +822,38 @@
         <p class="hint">These change only the preview, never the model.</p>
         <div id="part-lt-lamp">
           <div class="field">
-            <label class="switch-row"><span>Lamp in place</span><input id="pv-lamp" type="checkbox" role="switch" class="switch" checked></label>
+            <label class="switch-row"><span>Lamp in place</span><input id="pv-lamp" type="checkbox" role="switch" class="switch" checked form="choices" autocomplete="off"></label>
             <div class="hint">Off: an even back-light.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="pv-z-slider">Lamp position</label><span class="box"><input id="pv-z" type="text" inputmode="decimal" value=""><span class="unit">mm</span></span></div>
-            <input id="pv-z-slider" type="range">
+            <div class="field-head"><label for="pv-z-slider">Lamp position</label><span class="box"><input id="pv-z" type="text" inputmode="decimal" value="" autocomplete="off"><span class="unit">mm</span></span></div>
+            <input id="pv-z-slider" type="range" autocomplete="off">
             <div id="pv-lamp-where" class="hint"></div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="pv-shade-slider">Socket shade</label><span class="box"><input id="pv-shade" type="text" inputmode="decimal" value="30"><span class="unit">°</span></span></div>
-            <input id="pv-shade-slider" type="range">
+            <div class="field-head"><label for="pv-shade-slider">Socket shade</label><span class="box"><input id="pv-shade" type="text" inputmode="decimal" value="30" autocomplete="off"><span class="unit">°</span></span></div>
+            <input id="pv-shade-slider" type="range" autocomplete="off">
             <div class="hint">No light in this cone round the socket; 0 for a lamp that shines every way.</div>
           </div>
           <div class="field">
-            <label class="switch-row"><span>Back-light</span><input id="pv-backlight" type="checkbox" role="switch" class="switch" checked></label>
+            <label class="switch-row"><span>Back-light</span><input id="pv-backlight" type="checkbox" role="switch" class="switch" checked form="choices" autocomplete="off"></label>
             <div class="hint">Off: the bare relief, lit from the front.</div>
           </div>
         </div>
         <div id="part-lt-light">
           <div class="field">
-            <div class="field-head"><label for="pv-level-slider">Lamp level</label><span class="box"><input id="pv-level" type="text" inputmode="numeric" value="5"><span class="unit"></span></span></div>
-            <input id="pv-level-slider" type="range">
+            <div class="field-head"><label for="pv-level-slider">Lamp level</label><span class="box"><input id="pv-level" type="text" inputmode="numeric" value="5" autocomplete="off"><span class="unit"></span></span></div>
+            <input id="pv-level-slider" type="range" autocomplete="off">
             <div class="hint">Each step is half a photographic stop.</div>
           </div>
           <!-- LK-01: the lamp's colour as its colour temperature, as printed on the bulb's box. -->
           <div class="field">
-            <div class="field-head"><label for="pv-lamp-temp-slider">Lamp color temperature</label><span class="box"><span id="pv-lamp-swatch" class="swatch" aria-hidden="true"></span><input id="pv-lamp-temp" type="text" inputmode="numeric" value="6500"><span class="unit">K</span></span></div>
-            <input id="pv-lamp-temp-slider" type="range">
+            <div class="field-head"><label for="pv-lamp-temp-slider">Lamp color temperature</label><span class="box"><span id="pv-lamp-swatch" class="swatch" aria-hidden="true"></span><input id="pv-lamp-temp" type="text" inputmode="numeric" value="6500" autocomplete="off"><span class="unit">K</span></span></div>
+            <input id="pv-lamp-temp-slider" type="range" autocomplete="off">
             <div class="hint">As printed on the bulb's box. 2700 K is the usual household LED bulb.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="pv-filament-colour">Filament color</label><input id="pv-filament-colour" type="color" value="#ffffff"></div>
+            <div class="field-head"><label for="pv-filament-colour">Filament color</label><input id="pv-filament-colour" type="color" value="#ffffff" autocomplete="off"></div>
           </div>
           <p id="pv-note" class="hint"></p>
         </div>
@@ -805,7 +863,7 @@
         <h3>Model</h3>
         <div id="part-model-status">
           <div id="status" role="status">Loading…</div>
-          <div id="offer" hidden><button id="offer-pitch" type="button" class="quiet"></button></div>
+          <div id="offer" hidden><button id="offer-pitch" type="button" class="quiet" autocomplete="off"></button></div>
         </div>
         <div id="part-model-facts">
           <dl class="facts">
@@ -819,7 +877,7 @@
         <ul id="warnings"></ul>
         <div id="part-model-checks">
           <p id="checks-line" class="hint"></p>
-          <div class="row small-buttons"><button id="checks-show" type="button" class="quiet" disabled>Show the checks</button></div>
+          <div class="row small-buttons"><button id="checks-show" type="button" class="quiet" disabled autocomplete="off">Show the checks</button></div>
           <p id="device-class" class="hint"></p>
         </div>
       </section>
@@ -830,17 +888,17 @@
           <div class="field">
             <div class="field-head"><span class="label" id="format-label">Format</span></div>
             <div class="seg" role="radiogroup" aria-labelledby="format-label">
-              <label><input type="radio" name="format" value="3mf" checked><span id="format-3mf-text">3MF</span></label>
-              <label><input type="radio" name="format" value="stl"><span id="format-stl-text">Binary STL</span></label>
+              <label><input type="radio" name="format" value="3mf" checked form="choices" autocomplete="off"><span id="format-3mf-text">3MF</span></label>
+              <label><input type="radio" name="format" value="stl" form="choices" autocomplete="off"><span id="format-stl-text">Binary STL</span></label>
             </div>
             <div id="format-colour-hint" class="hint" hidden>3MF: one object with four parts, each named for its filament and already in place. STL: a zip of four STL files in the same coordinates.</div>
           </div>
-          <div class="row"><button id="export" type="button" disabled>Export</button><button id="guide" type="button" class="quiet" disabled>Printing guide</button><span id="export-size" class="hint"></span></div>
+          <div class="row"><button id="export" type="button" disabled autocomplete="off">Export</button><button id="guide" type="button" class="quiet" disabled autocomplete="off">Printing guide</button><span id="export-size" class="hint"></span></div>
           <p id="export-status" class="hint"></p>
         </div>
         <div id="part-ex-project">
           <!-- PJ-10, PJ-19: the whole job as one project file. -->
-          <div class="row"><button id="project-save" type="button" class="quiet" disabled>Save project</button></div>
+          <div class="row"><button id="project-save" type="button" class="quiet" disabled autocomplete="off">Save project</button></div>
           <p class="hint">Save project keeps the photo, every setting and the profiles in one file, to open here again. The file holds the photo as it is, with any location or camera details stored in it, so share it only as you would share the photo. Nothing leaves this device unless you send the file on.</p>
           <p id="project-save-status" class="hint" aria-live="polite"></p>
         </div>
@@ -856,12 +914,12 @@
 <div id="white-window" hidden role="dialog" aria-label="White window" tabindex="-1">
   <div id="ww-rect"></div>
   <div id="ww-controls">
-    <label>Width <input id="ww-width" type="range" min="5" max="100" step="1"></label>
-    <label>Height <input id="ww-height" type="range" min="5" max="100" step="1"></label>
-    <label>Brightness <input id="ww-brightness" type="range" min="50" max="100" step="1"></label>
+    <label>Width <input id="ww-width" type="range" min="5" max="100" step="1" autocomplete="off"></label>
+    <label>Height <input id="ww-height" type="range" min="5" max="100" step="1" autocomplete="off"></label>
+    <label>Brightness <input id="ww-brightness" type="range" min="50" max="100" step="1" autocomplete="off"></label>
     <span id="ww-values"></span>
     <span>Arrow keys: ← → width, ↑ ↓ height (Shift: faster). Esc closes.</span>
-    <button id="ww-close" type="button" class="quiet">Close</button>
+    <button id="ww-close" type="button" class="quiet" autocomplete="off">Close</button>
   </div>
 </div>
 <footer class="foot">

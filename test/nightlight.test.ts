@@ -1,4 +1,6 @@
-// Nightlight shade acceptance tests: NA-01 to NA-09.
+// Nightlight shade acceptance tests: NA-01 to NA-09. NA-10 to NA-23, for its
+// round corners, how its picture meets the border and its seam groove, are in
+// nightlight-corners.test.ts and the band join's and the printing guide's tests.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +10,7 @@ import { inflateSync } from 'node:zlib';
 
 import { buildNightlight, clipAngles, clipPoint, derive, NIGHTLIGHT_DEFAULTS, type NightlightModel, type NightlightSettings } from '../src/nightlight.js';
 import { Refusal } from '../src/cylinder.js';
-import { buildPanel, panelCounts } from '../src/panel.js';
+import { buildPanel, panelCounts, panelMesh } from '../src/panel.js';
 import { checkArea, checkDistinctPoints, checkEdgePairing, checkVolume } from '../src/checks.js';
 import { validate } from '../src/validate.js';
 import { checkSelfIntersection } from '../src/selfintersect.js';
@@ -71,10 +73,11 @@ test('panel: the open sheet has the counts of M-18 and passes K-01 to K-04', () 
     width: 30, height: 20, pitch: 0.5, borderWidth: 2, bottomBand: 2, borderValue: 3, wholePictureArea: false,
     tone: { brightness: 0, contrast: 0, gamma: 1, curve: 'linear', polarity: 'positive', tMin: 0.8, tMax: 3 },
   });
+  const mesh = panelMesh(panel.nU, panel.nV, 30, 20, panel.depth, panel.thickness);
   const { triangles, points } = panelCounts(panel.nU, panel.nV);
-  assert.equal(panel.mesh.indices.length / 3, triangles);
-  assert.equal(panel.mesh.positions.length / 3, points);
-  for (const r of [checkEdgePairing(panel.mesh), checkDistinctPoints(panel.mesh), checkVolume(panel.mesh), checkArea(panel.mesh)]) assert.ok(r.pass, `${r.id}: ${r.detail}`);
+  assert.equal(mesh.indices.length / 3, triangles);
+  assert.equal(mesh.positions.length / 3, points);
+  for (const r of [checkEdgePairing(mesh), checkDistinctPoints(mesh), checkVolume(mesh), checkArea(mesh)]) assert.ok(r.pass, `${r.id}: ${r.detail}`);
 });
 
 test('NA-01: grey photo at all defaults is valid, and its size is that of NL-29', async () => {
@@ -164,7 +167,7 @@ function runCli(args: string[]): { status: number | null; stdout: string } {
   return { status: run.status, stdout: run.stdout + run.stderr };
 }
 
-test('NA-05: NL-28 refusals and flat orientation are refused, naming the setting, with no file written', async () => {
+test('NA-05: NL-28 refusals, flat orientation and a corner radius outside 0 to 12 mm are refused, naming the setting, with no file written', async () => {
   // NL-28, height: 30 mm less a 13 mm border and a 21 mm bottom band leaves no picture.
   const tooShort: Partial<NightlightSettings> = { height: 30, borderWidth: 13, webHeight: 20 };
   await assert.rejects(buildNightlight(grey(), tooShort), Refusal);
@@ -180,6 +183,8 @@ test('NA-05: NL-28 refusals and flat orientation are refused, naming the setting
   const cases: [string[], RegExp][] = [
     [['--standoff', '14'], /Refused\. Standoff 14 mm is under 14\.9 mm/],
     [['--orientation', 'flat'], /Refused\. Print orientation Flat is refused/],
+    [['--corner-radius', '-0.1'], /Refused\. Corner radius -0\.1 is outside 0 to 12/],
+    [['--corner-radius', '12.1'], /Refused\. Corner radius 12\.1 is outside 0 to 12/],
   ];
   for (const [args, pattern] of cases) {
     const run = runCli([...args, '--out', out]);

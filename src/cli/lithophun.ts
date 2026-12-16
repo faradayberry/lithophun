@@ -19,7 +19,7 @@ import { inflateSync } from 'node:zlib';
 import { decodePng } from '../png.js';
 import { buildCylinder, CYLINDER_DEFAULTS, FITTER_NOTE, HUB_NOTE, jobName, Refusal, type CylinderSettings } from '../cylinder.js';
 import { buildNightlight, MEASURE_NOTE, NIGHTLIGHT_DEFAULTS, NIGHTLIGHT_NOTE, type NightlightSettings } from '../nightlight.js';
-import { bulbClearance, buildDome, DOME_DEFAULTS, DOME_NOTE, MOUNT_NOTE, SCREW_RIB_NOTE, slotsCrossScrews, SUPPORTS_NOTE, type DomeSettings } from '../dome.js';
+import { bulbClearance, buildDome, DOME_DEFAULTS, DOME_NOTE, MOUNT_NOTE, pointRise, SCREW_RIB_NOTE, slotsCrossScrews, supportsNote, type DomeSettings } from '../dome.js';
 import { GENERIC_WHITE, parseProfileFile, profileFrom, type ProfileSpec } from '../profile.js';
 import type { ToneCurve } from '../photo.js';
 import { buildStrip, PHOTO_STEPS, STRIP_JOB, STRIP_NOTE } from '../strip.js';
@@ -85,7 +85,7 @@ Dome light:
   --globe-drop MM      how far below the holder's rim the globe meets the neck (0 to 50, default ${DOME_DEFAULTS.globeDrop})
                        The lip height, screw band and neck length follow from these.
   --sphere MM          sphere diameter (60 to 300, default ${DOME_DEFAULTS.sphereDiameter})
-  --kind disc|map      (default disc)
+  --kind disk|map      (default disk)
   --layout half|wrap   (default half)
   --back repeat|border Half layout only (default repeat)
   --circle auto|manual with --circle-x, --circle-y, --circle-radius as fractions of the photo's width
@@ -104,6 +104,11 @@ Dome light:
                        The shortest slot is 3 mm, or half the slot width plus 1 mm if that is more, so that the V
                        at each slot's end nearer the globe leaves it straight sides.
   --vent MM            vent hole diameter, 0 for none (default ${DOME_DEFAULTS.ventHole})
+  --pointed-pole       the globe's bottom, the top of the print, comes to a shallow point, so it prints without
+                       supports; with outside relief and no vent hole only (default off)
+  --point-angle DEG    how far the point's sides lean from upright: 60 prints without supports with layers of 0.1 mm
+                       or finer, and 55 with layers of 0.12 mm; a smaller angle makes the point taller (45 to 60,
+                       default ${DOME_DEFAULTS.pointAngle})
   --cap-band MM        with a vent hole (default ${DOME_DEFAULTS.capBand})
   --pitch MM           (default ${DOME_DEFAULTS.pitch})
   --border-width MM  --border-style thick|thin  --border-thickness MM (default: follows --t-max)
@@ -114,6 +119,7 @@ Nightlight shade:
   --width MM           (30 to 150, default ${NIGHTLIGHT_DEFAULTS.width})
   --height MM          (30 to 150, default ${NIGHTLIGHT_DEFAULTS.height}; follows from the width with --lock)
   --lock               lock proportions (default off)
+  --corner-radius MM   radius of the panel's four corners; 0 leaves them square (0 to 12, default ${NIGHTLIGHT_DEFAULTS.cornerRadius})
   --clip c|ring        (default c)
   --opening DEG        C only (60 to 160, default ${NIGHTLIGHT_DEFAULTS.openingAngle})
   --clip-wall MM       (1.2 to 4, default ${NIGHTLIGHT_DEFAULTS.clipWall})
@@ -178,7 +184,7 @@ function parseArgs(argv: string[]): Args {
   let photo = '';
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
-    if (arg === '--lock' || arg === '--no-lock' || arg === '--help' || arg === '--no-fitter' || arg === '--fit-diameter' || arg === '--guide') flags.add(arg.slice(2));
+    if (arg === '--lock' || arg === '--no-lock' || arg === '--help' || arg === '--no-fitter' || arg === '--fit-diameter' || arg === '--guide' || arg === '--pointed-pole') flags.add(arg.slice(2));
     else if (arg.startsWith('--')) {
       if (i + 1 >= rest.length) throw new Error(`${arg} needs a value\n\n${USAGE}`);
       options[arg.slice(2)] = rest[++i];
@@ -478,24 +484,27 @@ async function main(): Promise<void> {
       ['circleX', 'circle-x'], ['circleY', 'circle-y'], ['circleRadius', 'circle-radius'],
       ['neckWall', 'neck-wall'], ['ventHole', 'vent'], ['capBand', 'cap-band'], ['pitch', 'pitch'],
       ['borderWidth', 'border-width'], ['borderThickness', 'border-thickness'], ['neckSlots', 'slots'],
-      ['slotWidth', 'slot-width'], ['slotsFrom', 'slots-from'], ['slotsTo', 'slots-to'],
+      ['slotWidth', 'slot-width'], ['slotsFrom', 'slots-from'], ['slotsTo', 'slots-to'], ['pointAngle', 'point-angle'],
     ];
     for (const [key, name] of map) {
       const v = numberOption(options, name);
       if (v !== undefined) (settings as Record<string, number>)[key] = v;
     }
-    if (options.kind) settings.photoKind = options.kind as DomeSettings['photoKind'];
+    // WR-78: the photo kind is "disk" on the command line, as on the page; the core's value, and a project's, stays
+    // "disc", which the command still takes as the release before showed it.
+    if (options.kind) settings.photoKind = (options.kind === 'disk' ? 'disc' : options.kind) as DomeSettings['photoKind'];
     if (options.layout) settings.discLayout = options.layout as DomeSettings['discLayout'];
     if (options.back) settings.back = options.back as DomeSettings['back'];
     if (options.circle) settings.discCircle = options.circle as DomeSettings['discCircle'];
     if (options.relief) settings.reliefSide = options.relief as DomeSettings['reliefSide'];
     if (options['border-style']) settings.borderStyle = options['border-style'] as DomeSettings['borderStyle'];
+    if (flags.has('pointed-pole')) settings.pointedPole = true; // DM-104
     const model = buildDome(image, settings);
     say(toneLine(model.settings));
     const s = model.settings;
     const g = model.geometry;
     const job = jobName(photo, 'dome'); // DM-53
-    const kind = s.photoKind === 'map' ? 'Map' : `Disc, ${s.discLayout === 'wrap' ? 'Wrap' : `Half, back ${s.back === 'repeat' ? 'Repeat' : 'Border'}`}`;
+    const kind = s.photoKind === 'map' ? 'Map' : `Disk, ${s.discLayout === 'wrap' ? 'Wrap' : `Half, back ${s.back === 'repeat' ? 'Repeat' : 'Border'}`}`;
     const placed = `facing angle ${s.facingAngle}°, face tilt ${s.faceTilt}°, photo turn ${s.photoTurn}°`;
     say(`Job ${job}: dome light, sphere ${s.sphereDiameter} mm, ${kind}, ${placed}, relief ${s.reliefSide}`);
     // DM-20, DM-76, DM-77: the mount's sizes and the bulb's room.
@@ -506,7 +515,7 @@ async function main(): Promise<void> {
     say(`Photo area ${((g.thetaTop * 180) / Math.PI).toFixed(1)}° to ${((g.thetaEnd * 180) / Math.PI).toFixed(1)}°; vent ${s.ventHole ? `${s.ventHole} mm with an ${s.capBand} mm cap band` : 'none'}`);
     if (model.circle) {
       const c = model.circle;
-      say(`Disc circle (${s.discCircle}): center ${c.cx.toFixed(1)}, ${c.cy.toFixed(1)} px, radius ${c.r.toFixed(1)} px, in a ${image.width} x ${image.height} photo`);
+      say(`Disk circle (${s.discCircle}): center ${c.cx.toFixed(1)}, ${c.cy.toFixed(1)} px, radius ${c.r.toFixed(1)} px, in a ${image.width} x ${image.height} photo`);
     }
     say(`As printed, upside down on its lip: ${model.size.map((v) => v.toFixed(1)).join(' x ')} mm; ${model.triangles.toLocaleString('en-US')} triangles`);
     say(
@@ -515,10 +524,12 @@ async function main(): Promise<void> {
         : 'Neck slots: none',
     );
     if (slotsCrossScrews(s)) say(`Screws: ${SCREW_RIB_NOTE}`); // DM-103
+    // DM-104 to DM-106: the point, and how far its tip lies below the round globe's lowest point.
+    if (s.pointedPole) say(`Pointed pole: its sides lean ${s.pointAngle}° from upright, and its tip lies ${pointRise(s.sphereDiameter, s.pointAngle).toFixed(1)} mm below the round globe's bottom`);
     for (const w of model.warnings) say(`Warning: ${w}`);
     say(`Mount: ${MOUNT_NOTE}`);
     say(`Note: ${DOME_NOTE}`);
-    if (!g.hole) say(`Supports: ${SUPPORTS_NOTE}`);
+    if (!g.hole) say(`Supports: ${supportsNote(s)}`); // DM-61: supports, or with the pointed pole none
     const validation = validate(model.mesh, { thickness: model.thickness, tMin: s.tMin, selfIntersection: checkSelfIntersection });
     await writeAll(model.mesh, validation, job, formats, out);
     await writeGuide(flags, validation.pass, () => printingGuide(domeFacts(model, job), formats[0], lampDefault('dome', null)), job, out);
@@ -564,7 +575,7 @@ async function main(): Promise<void> {
     const map: [keyof NightlightSettings, string][] = [
       ['width', 'width'], ['height', 'height'], ['baseDiameter', 'base-diameter'], ['openingAngle', 'opening'],
       ['clipHeight', 'clip-height'], ['clipWall', 'clip-wall'], ['standoff', 'standoff'], ['webHeight', 'web-height'], ['shoulder', 'shoulder'],
-      ['pitch', 'pitch'],
+      ['cornerRadius', 'corner-radius'], ['pitch', 'pitch'],
     ];
     const settings: Partial<NightlightSettings> = await toneOptions(options);
     for (const [key, name] of map) {

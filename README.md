@@ -7,7 +7,7 @@ Use it at https://lithophun.com, with nothing to install.
 It makes:
 
 - a cylinder lamp shade, with a fitter for a lamp socket;
-- a nightlight shade that clips onto a plug-in night light;
+- a nightlight shade that clips onto a plug-in night light, with a Mona Lisa preset;
 - a dome light, a sphere on a lamp holder, with Moon and planet presets made from public maps;
 - a calibration strip, which measures how much light your filament lets through, so the prints come out right.
 
@@ -72,6 +72,7 @@ A project saved from the page with Save project runs the same way: `--project my
 - `src/` holds the core: the shapes, the photo pipeline, the mesh checks and the file writers. `src/cli/` holds the Node command.
 - `web/` holds the page and its workers.
 - `test/` holds the tests, and `tools/` the build command, the local server and the random-settings run.
+- `library/` holds the filament library's entries, which the site carries (see `library/README.md`).
 
 To change something:
 
@@ -94,4 +95,4 @@ Lithophun is licensed under the Apache License, version 2.0: see `LICENSE` and `
 
 It includes manifold-3d 3.2.1, under the Apache License 2.0, with Clipper2, under the Boost Software License 1.0, inside its WebAssembly.
 
-The preset maps under `inputs/` are not covered by Lithophun's license. Each map's credit and terms are in its `SOURCE.txt` and on the page's Licenses page. The test photo in `inputs/P1/` is under CC0 1.0, as its `SOURCE.txt` says.
+The preset maps under `inputs/` are not covered by Lithophun's license. Each map's credit and terms are in its `SOURCE.txt` and on the page's Licenses page. The Mona Lisa pictures in `inputs/P5/` and the test photo in `inputs/P1/` are under CC0 1.0, as each one's `SOURCE.txt` says.

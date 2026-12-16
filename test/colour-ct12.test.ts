@@ -82,18 +82,24 @@ export async function otherShapeExports(): Promise<Record<string, string>> {
 // else in the file changes. The nightlight shade's points, from the parts
 // kernel, and the strip's are 32-bit floats already, so their files do not change.
 const EXPECTED: Record<string, string> = {
-  'ct12-cylinder-perceptual.3mf': '1283457 8dae6e70198bc3d4e0108d6a21eebadcdf4dc9dd799593f9caf11bbaa63a875b',
-  'ct12-cylinder-perceptual.stl': '7123084 b8f0d48c52529b5ee4ecca8fa87906bad67bbb36e4adecb52445eee772bb80d2',
-  'ct12-cylinder.3mf': '1902267 6494d121b74f9c8032d6c8ab6d14d5671b8001510a310717633ca681673fedf9',
-  'ct12-cylinder.stl': '10243284 72b651bad169ccc093713a06061dbfd6d5127b752c4e775c99ba07ddb1586923',
+  // The cylinder's four, taken again once for its picture edges and seam grooves (CE-01 to CE-05), with as many points
+  // and triangles as before. test/cylinder-edges.test.ts checks what changed against commit 9523489, which still had
+  // 34991ae's files.
+  'ct12-cylinder-perceptual.3mf': '1284409 ba7cfdceb47e4dc4140bb8d691fc357dd6a143769072bc9925ad314796a84b96',
+  'ct12-cylinder-perceptual.stl': '7123084 eca4332c139936f9b92584ded629547cffc28a9a62d57c623644235e1a78023e',
+  'ct12-cylinder.3mf': '1902782 ab9d22c596fae56422e5e2002a22a59104047055a1464768f8e33614fe960538',
+  'ct12-cylinder.stl': '10243284 ebe5c2d436e32b274d5646cb4d6fab8a2c513a2ab7d5848026f0818f2447839c',
   // The dome's defaults of 7 Dec 2026 (DM-70 to DM-75). For the same sizes the builder gives the same bytes as at a7e770e.
   // Taken again once for the slots that run the whole neck (DM-26, DM-101, DM-102, DA-31): version 1.11's file with
   // the sphere and its relief the same, and the slots from the lip's bottom. Taken again once more for the V at each
   // slot's end (DM-38, DA-36 of dome v1.14): version 1.13's triangles, and its points but the 152 the V raises.
   'ct12-dome.3mf': '4728108 e01ffb0d68b7772b731e2e446d9aa0beb8ff7ef1a19b1b23e6aefd94c0f45b9c',
   'ct12-dome.stl': '21618784 9b2a91da3f24400987b92000f395f8a566c3f113be3d9a12f9a4152c3f9fe373',
-  'ct12-nightlight.3mf': '2035498 3afa66d6ffa92cceaff73d1e025b0db094c0362f2894239c2911a87c0f35085e',
-  'ct12-nightlight.stl': '12218084 3c197c3e147fb3dcddad54ee72c8d783ebd7d5c92959522e1580a880ff282754',
+  // The nightlight shade's, taken again once for its round corners, its soft sides, the slope and the seam groove, which
+  // change every shade's file (NL-31 to NL-39). test/nightlight-corners.test.ts checks them against the last build
+  // without them, which still had 34991ae's files.
+  'ct12-nightlight.3mf': '2122974 46eb5c349351e89aea9da32dbc97dcd815047f8fdcabfd9fbd7dcacfadcd414e',
+  'ct12-nightlight.stl': '12433284 5952e431e7a590d89abc9125d4daa1020448a0c4efb3b318a3ba0d142ef66fda',
   'lithophun-calibration-strip.3mf': '2185 55c3ed426c03717dec5d4f9522fd2bc73c47012ac4d8f713285c77869e24ee5f',
   'lithophun-calibration-strip.stl': '7684 bb903268393adda81487c9cf151027827a4c0d50d069249386e347444e0b69d9',
 };

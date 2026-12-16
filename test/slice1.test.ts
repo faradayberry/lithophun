@@ -56,12 +56,17 @@ const slice1 = (photo: Rgba8, settings: Partial<CylinderSettings> = {}) => build
 test('AC-03: Linear curve at defaults gives 3.000, 0.800 and 1.896 mm', async () => {
   for (const [grey, expected] of [[0, 3.0], [255, 0.8], [128, 1.896]] as const) {
     const model = await slice1(solid(64, 64, grey));
+    const { s0, s1, z1 } = model.layout;
     let photoSamples = 0;
     for (let k = 0; k < model.thickness.length; k++) {
+      // Where the photo has come out of its border at its sides and under its top, and beside the groove at the back (CE-02
+      // to CE-04), the curve alone gives the thickness, and the border is as thick as its setting.
+      const s = ((k % model.nU) * model.wrap) / model.nU, z = 100 - (Math.floor(k / model.nU) * 100) / model.nV;
       if (model.inPhoto[k]) {
+        if (Math.min(s - s0, s1 - s) < 1.5 || z1 - z < 3 - expected) continue;
         photoSamples++;
         assert.equal(model.thickness[k], expected, `grey ${grey}, sample ${k}`);
-      } else {
+      } else if (Math.min(s, model.wrap - s) >= 0.5) {
         assert.equal(model.thickness[k], 3.0, 'border takes T_b = t_max');
       }
     }

@@ -127,8 +127,8 @@ test('DA-33: the resets beside Slots from and Slots to are named for what they f
   assert.match(main, /if \(SLOT_FIELDS\.includes\(s\.id\)\) return slotsFollow\.has\(s\.id\);/);
   assert.match(main, /button\.classList\.toggle\('at-default', at\);\s*button\.setAttribute\('aria-disabled', String\(at\)\);/);
   const html = new TextDecoder().decode(await readFile('web/index.html'));
-  assert.ok(html.includes('<input id="dm-slots-from" type="text" inputmode="decimal" value="6">'));
-  assert.ok(html.includes('<input id="dm-slots-to" type="text" inputmode="decimal" value="18">'));
+  assert.ok(html.includes('<input id="dm-slots-from" type="text" inputmode="decimal" value="6" autocomplete="off">'));
+  assert.ok(html.includes('<input id="dm-slots-to" type="text" inputmode="decimal" value="18" autocomplete="off">'));
   assert.deepEqual(slotEnds(DOME_DEFAULTS), { from: 6, to: 18 });
   // After a change, pressing either makes its setting follow again, as in DA-32 (b): the job leaves it out, and the
   // core follows the neck.

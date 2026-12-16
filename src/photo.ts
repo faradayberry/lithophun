@@ -179,6 +179,30 @@ export function toneMapper(tone: ToneSettings): (ys: number) => number {
   };
 }
 
+/**
+ * NL-37, CE-02: at its left and right edges a picture comes out of its border
+ * over 1.5 mm, or over a quarter of its width if that is less.
+ */
+export function softEdge(width: number): number {
+  return Math.min(1.5, width / 4);
+}
+
+/** NL-37, CE-02: the photo's thickness t, `inside` mm in from the picture's side, as it comes out of a border B thick in a smooth curve over `over` mm. */
+export function softened(t: number, B: number, inside: number, over: number): number {
+  const u = Math.max(0, inside) / over;
+  return u < 1 ? B + u * u * (3 - 2 * u) * (t - B) : t;
+}
+
+/**
+ * NL-34, CE-03: the picture's thickness t, `below` mm under a border B thick
+ * above it: the larger of t and what the relief has there, coming back from
+ * the border at 45°. Under a Thin border this changes nothing, since no photo
+ * sample is thinner than that.
+ */
+export function slopedUp(t: number, B: number, below: number): number {
+  return Math.max(t, B - Math.max(0, below));
+}
+
 /** I-05 to I-08 for one sample. Shapes use toneMapper() to work the constants out once. */
 export function thicknessFromLuminance(ys: number, tone: ToneSettings): number {
   return toneMapper(tone)(ys);

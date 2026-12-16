@@ -8,10 +8,12 @@
 // of its map orientation. Its keys are SHAPE_FIELDS and the other lists
 // below. Opening takes versions 2 and 3; a version 2 dome job opens with its
 // photo where that version put it (DM-98). Opening refuses a file, giving the
-// reason, before anything of the current job changes (PJ-16); a lamp colour
-// from before the lamp had a colour temperature is the one exception
-// (LK-03). The page, the Node command (`--project`, PJ-18) and the tests share
-// this module.
+// reason, before anything of the current job changes (PJ-16). It makes three
+// exceptions, for files from before a setting: a lamp colour from before the
+// lamp had a colour temperature (LK-03), a dome without its slots' ends
+// (DM-101, DM-102), and a nightlight shade without its corner radius (NL-45).
+// The page, the Node command (`--project`, PJ-18) and the tests share this
+// module.
 
 import { ZipWriter } from './zip.js';
 import { MemorySink } from './sink.js';
@@ -26,7 +28,8 @@ import { addColourProfile, type SlotChoice } from './colour-store.js';
 import { BUILTIN_HEX, colourProfileFileText, normalHex, parseColourProfileFile, pickedProfileSpec, type BuiltinColour, type ColourProfileSpec, type SlotSpec } from './colour.js';
 import type { ToneCurve } from './photo.js';
 import { lampDefault } from './preview-light.js';
-import { placementFromVersion16, type PhotoKind, type Version16MapOrientation } from './dome.js';
+import { DOME_DEFAULTS, placementFromVersion16, pointedPoleRefused, type DomeSettings, type PhotoKind, type Version16MapOrientation } from './dome.js';
+import { NIGHTLIGHT_DEFAULTS } from './nightlight.js';
 
 /** DM-98: the job file's version inside a project file, as saving writes it. */
 export const PROJECT_VERSION = 3;
@@ -89,8 +92,11 @@ export interface Project {
 // ---- The keys of job.json (PJ-13). Each field names its key in the file, its key in the build's settings, and the page's control.
 
 type Field =
-  /** A numeric setting: its range and whether it is whole come from the page's setting of this id (UI-20). */
-  | { json: string; key: string; kind: 'number'; id: string }
+  /**
+   * A numeric setting: its range and whether it is whole come from the page's setting of this id (UI-20). A file may
+   * leave out one that has `missing`, as files written before the setting did, and it then opens with that value.
+   */
+  | { json: string; key: string; kind: 'number'; id: string; missing?: number }
   /** C-13: a number in the border thickness's range, or "follows t_max". */
   | { json: string; key: string; kind: 'border'; id: string }
   /**
@@ -100,14 +106,14 @@ type Field =
   | { json: string; key: string; kind: 'follows'; id: string; words: string }
   /** A row of buttons (UI-24): `id` is the radio group's name. */
   | { json: string; key: string; kind: 'choice'; id: string; options: readonly (string | number)[] }
-  /** A switch: `id` is the checkbox. */
-  | { json: string; key: string; kind: 'switch'; id: string }
+  /** A switch: `id` is the checkbox. A file may leave out one that has `missing`, and it then opens with that value. */
+  | { json: string; key: string; kind: 'switch'; id: string; missing?: boolean }
   /** CO-06: the colour panel's three filaments. */
   | { json: string; key: string; kind: 'slots'; id: string };
 
-const num = (json: string, key: string, id: string): Field => ({ json, key, kind: 'number', id });
+const num = (json: string, key: string, id: string, missing?: number): Field => ({ json, key, kind: 'number', id, ...(missing === undefined ? {} : { missing }) });
 const choice = (json: string, key: string, id: string, options: readonly (string | number)[]): Field => ({ json, key, kind: 'choice', id, options });
-const flag = (json: string, key: string, id: string): Field => ({ json, key, kind: 'switch', id });
+const flag = (json: string, key: string, id: string, missing?: boolean): Field => ({ json, key, kind: 'switch', id, ...(missing === undefined ? {} : { missing }) });
 const border = (json: string, id: string): Field => ({ json, key: 'borderThickness', kind: 'border', id });
 const follows = (json: string, key: string, id: string, words: string): Field => ({ json, key, kind: 'follows', id, words });
 /** DM-101: Slots from follows the lip's bottom. */
@@ -147,6 +153,8 @@ export const SHAPE_FIELDS: Readonly<Record<ProjectShape, readonly Field[]>> = {
     num('width', 'width', 'nl-width'),
     num('height', 'height', 'nl-height'),
     flag('lock', 'lock', 'nl-lock'),
+    // NL-45: a file written before the corners were round opens with the default.
+    num('corner_radius', 'cornerRadius', 'nl-corner', NIGHTLIGHT_DEFAULTS.cornerRadius),
     choice('clip', 'clip', 'nl-clip', ['c', 'ring']),
     num('opening_angle', 'openingAngle', 'nl-opening'),
     num('clip_wall', 'clipWall', 'nl-wall'),
@@ -189,6 +197,9 @@ export const SHAPE_FIELDS: Readonly<Record<ProjectShape, readonly Field[]>> = {
     num('border_width', 'borderWidth', 'dm-border-width'),
     choice('border_style', 'borderStyle', 'dm-border-style', STYLE),
     border('border_thickness', 'dm-border-thickness'),
+    // DM-104, DM-105, DM-111: the pointed pole and its angle; a dome job saved without them opens with the pole off at 60°.
+    flag('pointed_pole', 'pointedPole', 'dm-pointed', DOME_DEFAULTS.pointedPole),
+    num('point_angle', 'pointAngle', 'dm-point-angle', DOME_DEFAULTS.pointAngle),
   ],
   colour: [
     num('width', 'width', 'cp-width'),
@@ -508,11 +519,12 @@ export async function readProject(bytes: Uint8Array): Promise<Project> {
 
   const version2Dome = version === 2 && shape === 'dome';
   const fields = version2Dome ? VERSION2_DOME_FIELDS : SHAPE_FIELDS[shape];
+  const mayBeMissing = (f: Field) => f.kind === 'follows' || ((f.kind === 'number' || f.kind === 'switch') && f.missing !== undefined);
   const settingsRaw = checkKeys(
     `"${shape}"`,
     job[shape],
-    fields.filter((f) => f.kind !== 'follows').map((f) => f.json),
-    fields.filter((f) => f.kind === 'follows').map((f) => f.json),
+    fields.filter((f) => !mayBeMissing(f)).map((f) => f.json),
+    fields.filter(mayBeMissing).map((f) => f.json),
   );
   let settings: Record<string, unknown> = {};
   for (const f of fields) settings[f.key] = fieldValue(`${shape}.${f.json}`, f, settingsRaw[f.json], profileText);
@@ -524,6 +536,11 @@ export async function readProject(bytes: Uint8Array): Promise<Project> {
     settings = { ...rest, ...placementFromVersion16(rest.photoKind as PhotoKind, mapOrientation as Version16MapOrientation, faceTilt, rest.photoTurn as number) };
     // DM-101, DM-102: version 1.6 had no slots' ends; they follow the neck, as in a version 3 file without them.
     for (const f of SHAPE_FIELDS.dome) if (f.kind === 'follows') settings[f.key] = undefined;
+  }
+  if (shape === 'dome') {
+    // DM-39, DM-104, DA-42: the pointed pole with inside relief or a vent hole is refused, naming the setting.
+    const pole = pointedPoleRefused(settings as Pick<DomeSettings, 'pointedPole' | 'reliefSide' | 'ventHole'>);
+    if (pole) throw pole;
   }
 
   // LK-03, the one exception to PJ-16's unknown key: a job saved before the lamp had a colour temperature, which is a
@@ -568,7 +585,7 @@ export async function readProject(bytes: Uint8Array): Promise<Project> {
 function fieldValue(where: string, f: Field, value: unknown, profileText: (where: string, path: unknown) => string): unknown {
   switch (f.kind) {
     case 'number':
-      return checkNumber(where, f.id, value);
+      return value === undefined && f.missing !== undefined ? f.missing : checkNumber(where, f.id, value);
     case 'border':
       return value === FOLLOWS_T_MAX ? undefined : checkNumber(where, f.id, value);
     case 'follows':
@@ -576,7 +593,7 @@ function fieldValue(where: string, f: Field, value: unknown, profileText: (where
     case 'choice':
       return checkChoice(where, value, f.options);
     case 'switch':
-      return checkSwitch(where, value);
+      return value === undefined && f.missing !== undefined ? f.missing : checkSwitch(where, value);
     case 'slots': {
       if (!Array.isArray(value) || value.length !== 3) throw refuse(`${where} does not list three filaments (CO-06)`);
       return value.map((v: unknown, k: number): SlotSpec => {

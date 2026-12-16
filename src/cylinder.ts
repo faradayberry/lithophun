@@ -2,12 +2,14 @@
 // Rules: C-02, C-05 to C-13, C-30 to C-37 where they apply; CY-01 to CY-23
 // (CY-13 replaced by CY-44); repeat and fitted diameter CY-30, CY-31, CY-40
 // to CY-42; border controls CY-43; the lamp fitter CY-32 to CY-36 and CY-45
-// to CY-51; PF-01 to PF-05; M-20 to M-24, M-30, M-31; G-02. With the fitter
-// on, the body is put together by the band join (BJ-01 to BJ-07).
+// to CY-51; PF-01 to PF-05; M-20 to M-24, M-30, M-31; G-02. How the picture
+// meets the border, and the fine grooves in the border that take the slicers'
+// seams: CE-01 to CE-05. With the fitter on, the body is put together by the
+// band join (BJ-01 to BJ-07).
 
 import type { Mesh } from './mesh.js';
 import type { Rgba8 } from './png.js';
-import { luminance, resample, toneMapper, type LuminanceImage, type ToneCurve, type ToneSettings } from './photo.js';
+import { luminance, resample, slopedUp, softEdge, softened, toneMapper, type LuminanceImage, type ToneCurve, type ToneSettings } from './photo.js';
 import { checkProfile, GENERIC_WHITE, type ProfileSpec } from './profile.js';
 import { closedTubeMesh, closedTubePointCount, closedTubeTriangleCount, moveToOrigin } from './closedtube.js';
 import { uniteParts, type Part } from './kernel.js';
@@ -135,6 +137,8 @@ export interface CylinderModel {
   /** One layout per placed photo (m′ of them); `layout` is the first. */
   layouts: PhotoLayout[];
   layout: PhotoLayout;
+  /** CE-04: the groove lines' wrap coordinates; none when the wall has no groove. */
+  grooves: number[];
   /** t(i, j) at j · n_u + i, rows from the top. */
   thickness: Float64Array;
   /** Which placed photo each sample took (1 + its index), or 0 for the border value. */
@@ -291,6 +295,17 @@ export function checkSettings(input: CylinderSettings, aspect = 1): { settings: 
 }
 
 /**
+ * CY-15: whether the photos go round the wall at their natural size, centred
+ * on the front, with the rest of the wrap border. Otherwise a divider
+ * straddles the seam (CY-16, CY-17, CY-41).
+ */
+function atNaturalSize(s: CylinderSettings, aspect: number): boolean {
+  if (s.fitDiameter || s.fit === 'fill') return false;
+  const group = s.repeat * (aspect * (s.height - s.borderWidth - bottomBand(s))) + (s.repeat - 1) * s.divider;
+  return group <= Math.PI * s.diameter;
+}
+
+/**
  * CY-14 to CY-17 and CY-41, with the picture area of CY-44 and m′ copies of
  * one photo of aspect a (CY-40).
  */
@@ -316,7 +331,7 @@ export function photoLayouts(s: CylinderSettings, aspect: number): PhotoLayout[]
     return layouts;
   }
   const G = S + (m - 1) * wd;
-  if (G <= C) {
+  if (atNaturalSize(s, aspect)) {
     // CY-15: natural size at full picture height, the group centred on s = C / 2.
     const start = C / 2 - G / 2;
     for (let k = 0; k < m; k++) {
@@ -333,6 +348,28 @@ export function photoLayouts(s: CylinderSettings, aspect: number): PhotoLayout[]
     layouts.push({ s0, s1: s0 + q * wk, z0, z1: z0 + q * hp });
   }
   return layouts;
+}
+
+/** CE-04, CE-05: how deep the seam grooves are on their line, in mm, and how much less deep for each mm to either side of it: they are 1 mm wide. */
+const GROOVE_DEPTH = 0.6;
+const GROOVE_SLOPE = 1.2;
+
+/**
+ * CE-04: the groove lines, up the wall in the middle of a border at least 1 mm
+ * wide to both sides: at s = 0, the back, and with the photo twice round and a
+ * divider straddling the seam also in the other divider, at s = C / 2, so that
+ * the wall's two halves stay alike (PM-02). None where the border is under
+ * 2 mm thick, or where a groove in each face would leave it under t_min.
+ */
+function grooveLines(s: CylinderSettings, layouts: readonly PhotoLayout[], aspect: number): number[] {
+  const B = borderValueOf(s);
+  if (B < 2 || B < s.tMin + 2 * GROOVE_DEPTH - 1e-9) return [];
+  const C = Math.PI * s.diameter;
+  const enough = (left: number, right: number) => left >= 1 - 1e-9 && right >= 1 - 1e-9;
+  const lines: number[] = [];
+  if (enough(C - layouts[layouts.length - 1].s1, layouts[0].s0)) lines.push(0);
+  if (s.repeat === 2 && !atNaturalSize(s, aspect) && enough(C / 2 - layouts[0].s1, layouts[1].s0 - C / 2)) lines.push(C / 2);
+  return lines;
 }
 
 type Vec2 = [number, number];
@@ -404,6 +441,10 @@ export interface CylinderSamples {
   bottomBand: number;
   borderValue: number;
   layouts: PhotoLayout[];
+  /** CE-04: the groove lines' wrap coordinates. */
+  grooves: number[];
+  /** CE-05: how deep the groove is in the smooth face at each column; undefined when the wall has none. */
+  smoothCut: Float64Array | undefined;
   /** t(i, j) at j · n_u + i, rows from the top. */
   thickness: Float64Array;
   inPhoto: Uint8Array;
@@ -412,7 +453,7 @@ export interface CylinderSamples {
   angle: (i: number) => number;
 }
 
-/** CY-10 to CY-21 and CY-44: the grid and thickness map of a cylinder, before any mesh. */
+/** CY-10 to CY-21, CY-44 and CE-02 to CE-05: the grid and thickness map of a cylinder, before any mesh. */
 export function cylinderSamples(photo: Rgba8, settings: Partial<CylinderSettings> = {}): CylinderSamples {
   if (photo.width < 1 || photo.height < 1) throw new Refusal('C-02', 'the photo has no pixels');
   const aspect = photo.width / photo.height;
@@ -451,6 +492,29 @@ export function cylinderSamples(photo: Rgba8, settings: Partial<CylinderSettings
     }
   }
 
+  // CE-02: how far each photo column lies in from the photo's nearer side that has border beside it, its neighbours counted
+  // round the seam; Infinity where neither side has.
+  const inward = new Float64Array(nU).fill(Infinity);
+  for (const [k, l] of layouts.entries()) {
+    const first = colPhoto.indexOf(k), last = colPhoto.lastIndexOf(k);
+    const left = colPhoto[(first + nU - 1) % nU] < 0, right = colPhoto[(last + 1) % nU] < 0;
+    for (let i = first; i <= last; i++) {
+      const sCoord = (i * C) / nU;
+      inward[i] = Math.min(left ? sCoord - l.s0 : Infinity, right ? l.s1 - sCoord : Infinity);
+    }
+  }
+  const over = softEdge(layouts[0].s1 - layouts[0].s0);
+  // CE-04: how far each column lies from the nearest groove line.
+  const grooves = grooveLines(s, layouts, aspect);
+  const aside = new Float64Array(nU).fill(Infinity);
+  for (const line of grooves) {
+    for (let i = 0; i < nU; i++) {
+      const q = Math.abs((i * C) / nU - line);
+      aside[i] = Math.min(aside[i], q, C - q);
+    }
+  }
+  const smoothCut = grooves.length > 0 ? aside.map((q) => Math.max(0, GROOVE_DEPTH - GROOVE_SLOPE * q)) : undefined; // CE-05
+
   const rows = nV + 1;
   const thickness = new Float64Array(rows * nU);
   const inPhoto = new Uint8Array(rows * nU);
@@ -460,13 +524,16 @@ export function cylinderSamples(photo: Rgba8, settings: Partial<CylinderSettings
     const rim = H - z < s.borderWidth - eps || z < b - eps; // CY-44
     const rowInPhoto = !rim && z >= z0 - eps && z <= z1 + eps;
     const cv = (photo.height * (z1 - z)) / (z1 - z0);
+    // CE-04: the groove's depth at this height, on the line itself.
+    const g = Math.max(0, Math.min(GROOVE_DEPTH, z - b + 0.4, H - s.borderWidth / 2 - z));
     for (let i = 0; i < nU; i++) {
       const k = j * nU + i;
       if (rowInPhoto && colPhoto[i] >= 0) {
-        thickness[k] = mapTone(resample(img, colCu[i], cv, fu, fv));
+        const t = softened(mapTone(resample(img, colCu[i], cv, fu, fv)), borderValue, inward[i], over); // CE-02
+        thickness[k] = z1 < H - eps ? slopedUp(t, borderValue, z1 - z) : t; // CE-03
         inPhoto[k] = 1 + colPhoto[i];
       } else {
-        thickness[k] = borderValue;
+        thickness[k] = borderValue - Math.max(0, g - GROOVE_SLOPE * aside[i]);
       }
       if (thickness[k] > tLargest) tLargest = thickness[k];
     }
@@ -477,7 +544,7 @@ export function cylinderSamples(photo: Rgba8, settings: Partial<CylinderSettings
   // CY-11: φ = φ_c − π + 2π · s / C.
   const phiC = (s.facingAngle * Math.PI) / 180;
   const angle = (i: number) => phiC - Math.PI + (2 * Math.PI * ((i * C) / nU)) / C;
-  return { settings: s, warnings, nU, nV, radius: R, wrap: C, height: H, rowPitch, bottomBand: b, borderValue, layouts, thickness, inPhoto, tLargest, angle };
+  return { settings: s, warnings, nU, nV, radius: R, wrap: C, height: H, rowPitch, bottomBand: b, borderValue, layouts, grooves, smoothCut, thickness, inPhoto, tLargest, angle };
 }
 
 /**
@@ -492,10 +559,14 @@ export function cylinderCut(s: CylinderSettings): number {
   return cutHeight(s.fitterThickness);
 }
 
-/** BJ-02: lower part A, the tube z_s tall: one cell down, rows at z = z_s and z = 0, every sample at the border value. */
+/**
+ * BJ-02: lower part A, the tube z_s tall: one cell down, rows at z = z_s and
+ * z = 0, every sample at the border value. The relief face's groove starts
+ * above the cut, and the smooth face's goes through it (CE-04, CE-05).
+ */
 export function lowerTube(c: CylinderSamples, zs: number): Mesh {
   const thickness = new Float64Array(2 * c.nU).fill(c.borderValue);
-  return closedTubeMesh({ nU: c.nU, nV: 1, radius: c.radius, height: zs, rowPitch: zs, thickness, angle: c.angle, inside: c.settings.reliefSide === 'inside' });
+  return closedTubeMesh({ nU: c.nU, nV: 1, radius: c.radius, height: zs, rowPitch: zs, thickness, angle: c.angle, inside: c.settings.reliefSide === 'inside', smoothCut: c.smoothCut });
 }
 
 /** BJ-03: the grid's last row more than p/4 above z_s: upper part B keeps rows 0 to this one. */
@@ -520,7 +591,7 @@ export function upperTube(c: CylinderSamples, zs: number): Mesh {
   const thickness = new Float64Array(rows * nU);
   thickness.set(c.thickness.subarray(0, (last + 1) * nU));
   thickness.fill(c.borderValue, (last + 1) * nU);
-  return closedTubeMesh({ nU, nV: rows - 1, radius: c.radius, height: H, rowPitch, thickness, angle: c.angle, bottomRim: false, inside: c.settings.reliefSide === 'inside', rowZ });
+  return closedTubeMesh({ nU, nV: rows - 1, radius: c.radius, height: H, rowPitch, thickness, angle: c.angle, bottomRim: false, inside: c.settings.reliefSide === 'inside', rowZ, smoothCut: c.smoothCut });
 }
 
 /** CY-45 to CY-48: the hub and the three spokes, as parts for the kernel. */
@@ -532,10 +603,10 @@ export function fitterKernelParts(s: CylinderSettings, parts: ReturnType<typeof 
 
 export async function buildCylinder(photo: Rgba8, settings: Partial<CylinderSettings> = {}, join: JoinMethod = 'band'): Promise<CylinderModel> {
   const samples = cylinderSamples(photo, settings);
-  const { settings: s, warnings, nU, nV, radius: R, wrap: C, height: H, rowPitch, bottomBand: b, borderValue, layouts, thickness, inPhoto, tLargest, angle } = samples;
+  const { settings: s, warnings, nU, nV, radius: R, wrap: C, height: H, rowPitch, bottomBand: b, borderValue, layouts, grooves, smoothCut, thickness, inPhoto, tLargest, angle } = samples;
   const inside = s.reliefSide === 'inside';
-  // CY-20: smooth radius R, relief radius R ± t.
-  const wholeTube = () => closedTubeMesh({ nU, nV, radius: R, height: H, rowPitch, thickness, angle, inside });
+  // CY-20: smooth radius R, but in CE-05's groove; relief radius R ± t.
+  const wholeTube = () => closedTubeMesh({ nU, nV, radius: R, height: H, rowPitch, thickness, angle, inside, smoothCut });
 
   let mesh: Mesh;
   let fitterGeometry: FitterGeometry | null = null;
@@ -567,6 +638,7 @@ export async function buildCylinder(photo: Rgba8, settings: Partial<CylinderSett
     borderValue,
     layouts,
     layout: layouts[0],
+    grooves,
     thickness,
     inPhoto,
     mesh,

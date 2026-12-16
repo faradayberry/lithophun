@@ -9,7 +9,7 @@
 
 import type { CylinderModel } from './cylinder.js';
 import { NIGHTLIGHT_NOTE, type NightlightModel } from './nightlight.js';
-import { bulbClearance, SCREW_RIB_NOTE, slotsCrossScrews, type DomeModel } from './dome.js';
+import { angleText, bulbClearance, needsFineLayers, SCREW_RIB_NOTE, slotsCrossScrews, type DomeModel } from './dome.js';
 import type { ColourPanelModel } from './colour-panel.js';
 import { colourFileName, exportFileName } from './export.js';
 import type { ProfileSpec } from './profile.js';
@@ -68,10 +68,14 @@ export interface GuideFacts {
   files: { '3mf': string; stl: string };
   /** PG-04: the cylinder has its lamp fitter. */
   fitter: boolean;
+  /** CE-08: the cylinder's wall has grooves for the seams. */
+  grooves: boolean;
   /** PG-05: the colour panel's layer height. */
   layerHeight: number | null;
   /** PG-06: the dome's vent hole diameter. */
   ventHole: number | null;
+  /** PG-06, DM-112: the dome's point angle κ, with the pointed pole on; null without it. */
+  pointAngle?: number | null;
   /** PG-07: the filament profile in use; the colour panel's four parts, as CO-70 names them. */
   profile: string;
   parts: readonly string[];
@@ -82,10 +86,10 @@ export interface GuideFacts {
 }
 
 const single = (job: string) => ({ '3mf': exportFileName(job, '3mf'), stl: exportFileName(job, 'stl') });
-const none = { fitter: false, layerHeight: null, ventHole: null, parts: [], tipClearance: null, bulbWarnings: [], screwNote: false };
+const none = { fitter: false, grooves: false, layerHeight: null, ventHole: null, parts: [], tipClearance: null, bulbWarnings: [], screwNote: false };
 
 export function cylinderFacts(model: CylinderModel, job: string): GuideFacts {
-  return { ...none, shape: 'cylinder', job, size: cylinderSize(model), triangles: model.triangles, files: single(job), fitter: model.fitterGeometry !== null && model.fitterGeometry !== undefined, profile: profileName(model.settings.profile) };
+  return { ...none, shape: 'cylinder', job, size: cylinderSize(model), triangles: model.triangles, files: single(job), fitter: model.fitterGeometry !== null && model.fitterGeometry !== undefined, grooves: model.grooves.length > 0, profile: profileName(model.settings.profile) };
 }
 
 export function nightlightFacts(model: NightlightModel, job: string): GuideFacts {
@@ -102,6 +106,7 @@ export function domeFacts(model: DomeModel, job: string): GuideFacts {
     triangles: model.triangles,
     files: single(job),
     ventHole: s.ventHole,
+    pointAngle: s.pointedPole ? s.pointAngle : null,
     profile: profileName(s.profile),
     tipClearance: bulbClearance(s, model.geometry).tip,
     bulbWarnings: model.warnings.filter((w) => w.startsWith('DM-77')),
@@ -125,7 +130,7 @@ export function colourFacts(model: ColourPanelModel, job: string): GuideFacts {
 }
 
 /** "a, b, c and d". */
-const list = (items: readonly string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+export const list = (items: readonly string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 
 // PG-05: the slicer settings every guide shares.
 const WALLS =
@@ -136,6 +141,10 @@ const WALL_ORDER =
   'Wall order: inner walls first, then the outer wall. The outer wall is then laid against a wall already printed, which holds it where the surface leans out over the layer below. ' +
   'In Bambu Studio the choice is Order of walls, set to inner/outer, and in OrcaSlicer it is Walls printing order, set to Inner/Outer, both under Quality; ' +
   'in PrusaSlicer, leave External perimeters first unticked, under Layers and perimeters; in Cura, set Wall Ordering to Inside To Outside, under Walls.';
+/** PG-05 (3), v1.4: third, for the colour panel only, so that CO-34's lines print. */
+const THIN_WALL =
+  'Detect thin wall: on. Fine lines of color, one line wide, blend the colors between whole layers, and the Classic generator leaves most of them out unless this is on. ' +
+  'In Bambu Studio and OrcaSlicer it is Detect thin wall, under Strength; in PrusaSlicer, Detect thin walls, under Layers and perimeters; in Cura, Print Thin Walls, under Walls.';
 const INFILL = 'Infill: 100%, so that the light passes through solid plastic everywhere.';
 /** PG-06 v1.3: the dome's supports with no vent hole, with each slicer's settings and the painted fallback. */
 const DOME_SUPPORTS =
@@ -147,8 +156,20 @@ const DOME_SUPPORTS =
   'In Cura, under Support, set Support Structure to Tree, Support Overhang Angle to 70° and Support Placement to Touching Buildplate. ' +
   'If the preview shows supports anywhere else, in Bambu Studio or OrcaSlicer set Type to tree(manual) and paint support enforcers over the top of the dome alone with the Sphere tool, ' +
   'which paints through the wall to the inside.';
+/** DM-112: the dome's supports with the pointed pole, with its angle as set. */
+const pointedSupports = (pointAngle: number) =>
+  `Supports: none. The bottom of the globe, the top of the print, comes to a point whose sides lean ${angleText(pointAngle)} from upright, so nothing closes over flat. Turn supports off in the slicer.`;
+/** PG-05: the layer height for every shape but the colour panel. */
+const LAYERS = 'Layer height: 0.12 mm or finer. Finer layers show more of the picture.';
+/** DM-112 v1.16: the dome's layer height with the pointed pole over 55°, with its angle as set. */
+const pointedLayers = (pointAngle: number) =>
+  `Layer height: 0.1 mm or finer, so that the point's walls, leaning ${angleText(pointAngle)} from upright, rest on the layer below.`;
 const SPEED = 'Outer wall speed: 50 mm/s or slower, for a smoother face.';
 const SEAM = 'Seam position: Back, or Aligned, where it shows least.';
+/** NL-48: the nightlight shade's, whose side edges have a groove for the seams (NL-38). */
+const GROOVE_SEAM = "Seam position: Aligned, or Back. The seams then run down the panel's side edges, at Aligned in the fine groove there, and not across the picture.";
+/** CE-08: the cylinder's, when its wall has a groove for them in each face (CE-04, CE-05). */
+const WALL_GROOVES_SEAM = 'Seam position: Aligned. The seams then run down fine grooves in the border, one on each face of the wall, and not across the picture.';
 const colourLayers = (h: number) => `Layer height: ${+h.toFixed(3)} mm for every layer, the first included: the color layers are built on it.`;
 
 /** PG-02: parts in order, each under its heading line; each item a line that starts with "- "; a blank line between parts. */
@@ -172,19 +193,25 @@ export function printingGuide(f: GuideFacts, format: '3mf' | 'stl', lamp: number
     dome: 'upside down, on its lip',
     colour: 'flat, with the picture side on the bed',
   }[f.shape];
-  // PG-06: supports. The dome needs them unless a vent hole of 30 mm or more leaves nothing to close over (DM-61).
+  // PG-06: supports. The dome needs them unless a vent hole of 30 mm or more leaves nothing to close over (DM-61), or
+  // its pointed pole closes the top of the print at κ from upright (DM-112).
   const supports =
     f.shape !== 'dome' ? ['Supports: none.']
     : (f.ventHole ?? 0) >= 30 ? ['Supports: none; the vent hole leaves nothing to close over.']
+    : typeof f.pointAngle === 'number' ? [pointedSupports(f.pointAngle)]
     : [DOME_SUPPORTS];
   if (f.shape === 'cylinder') supports.push('Brim: about 5 mm, so that the tall shade stays on the bed.');
   const slicer = [
     WALLS,
     WALL_ORDER,
+    ...(f.shape === 'colour' ? [THIN_WALL] : []),
     INFILL,
-    f.shape === 'colour' ? colourLayers(f.layerHeight!) : 'Layer height: 0.12 mm or finer. Finer layers show more of the picture.',
+    // PG-05; DM-112: with the pointed pole over 55°, its walls need layers of 0.1 mm or finer.
+    f.shape === 'colour' ? colourLayers(f.layerHeight!)
+    : typeof f.pointAngle === 'number' && needsFineLayers(f.pointAngle) ? pointedLayers(f.pointAngle)
+    : LAYERS,
     SPEED,
-    SEAM,
+    f.shape === 'nightlight' ? GROOVE_SEAM : f.grooves ? WALL_GROOVES_SEAM : SEAM,
     ...supports,
     // PG-07: the filament.
     f.shape === 'colour' ? `Filaments: give each part the filament its name says: ${list(f.parts)}.` : `Filament: ${f.profile}. A white PLA shows a lithophane best.`,

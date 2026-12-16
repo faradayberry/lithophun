@@ -29,16 +29,14 @@ const tab = (id: string, label: string, parts: readonly string[], extra: { own?:
 const own = (id: string, label: string, parts: readonly string[]): PanelTab => tab(id, label, parts, { own: true });
 
 // Inputs (UI-10): Project, Shape and Photo; the shape's own settings; Tone, with Reset tone (TB-10); and Filament
-// (TB-10): the filament profile in use, Calibrate a filament, which opens in the middle of the page (TB-11), and
-// the saved profiles' files.
+// (SF-30): the filament profile in use, and the buttons of the saved profiles' section (SF-01) and of Calibrate a
+// filament (TB-11), which open in the middle of the page.
 const START = ['project-section', 'shape-section', 'photo-section'];
 const TONE = [
   tab('tone', 'Tone', ['part-tone-intro', 'part-tone-thickness', 'tone-curve-field', 'part-tone-reset']),
   tab('tone-adjust', 'Adjust', ['polarity-field', 'part-tone-adjust']),
 ];
-const FILAMENT = tab('filament', 'Filament', ['part-tone-profile', 'part-cal-open', 'part-cal-profiles']);
-/** TB-10: the colour panel's saved colour profiles keep a tab of their own, beside Filament, since together they do not fit TB-03. */
-const SAVED_COLOURS = own('cf-saved', 'Saved colors', ['part-cf-saved']);
+const FILAMENT = tab('filament', 'Filament', ['calibration']);
 const OWN: Record<ShapeName, readonly PanelTab[]> = {
   cylinder: [
     own('cy-size', 'Size', ['part-cy-size', 'part-cy-photo']),
@@ -61,6 +59,8 @@ const OWN: Record<ShapeName, readonly PanelTab[]> = {
     own('dm-neck', 'Neck', ['part-dm-neck']),
     own('dm-vent', 'Vent', ['part-dm-vent']),
     own('dm-finish', 'Finish', ['part-dm-finish']),
+    // DM-50 v1.16: the border's width, style and thickness, after Finish, so that Finish fits TB-03's sizes with the point angle showing.
+    own('dm-border', 'Border', ['part-dm-border']),
   ],
   colour: [
     own('cp-size', 'Size', ['part-cp-intro', 'part-cp-size']),
@@ -69,8 +69,14 @@ const OWN: Record<ShapeName, readonly PanelTab[]> = {
     own('cf-mix', 'Mix', ['part-cf-mix-wheel', 'part-cf-mix']),
   ],
 };
-// The dome's Preset loads the photo, so it sits with Photo (DM-80).
-const START_PARTS: Record<ShapeName, readonly string[]> = { cylinder: START, nightlight: START, dome: [...START, 'dm-preset-field'], colour: START };
+// A Preset choice loads the photo, so it sits with Photo: the dome's (DM-80), the nightlight shade's and the color
+// panel's (MP-01). The cylinder has none.
+const START_PARTS: Record<ShapeName, readonly string[]> = {
+  cylinder: START,
+  nightlight: [...START, 'nl-preset-field'],
+  dome: [...START, 'dm-preset-field'],
+  colour: [...START, 'cp-preset-field'],
+};
 
 // Outputs (UI-12): Lighting; Export, with the Model section's status, warnings and refusals beside the Export button
 // (TB-09); the model's facts and the validator's one-line result, whose list opens over the preview (TB-12); Save
@@ -85,7 +91,7 @@ const OUTPUTS: readonly PanelTab[] = [
 
 const TABS: Record<PanelName, Record<ShapeName, readonly PanelTab[]>> = {
   inputs: Object.fromEntries(
-    SHAPE_NAMES.map((s) => [s, Object.freeze([tab('start', 'Start', START_PARTS[s]), ...OWN[s], ...TONE, FILAMENT, ...(s === 'colour' ? [SAVED_COLOURS] : [])])]),
+    SHAPE_NAMES.map((s) => [s, Object.freeze([tab('start', 'Start', START_PARTS[s]), ...OWN[s], ...TONE, FILAMENT])]),
   ) as Record<ShapeName, readonly PanelTab[]>,
   outputs: Object.fromEntries(SHAPE_NAMES.map((s) => [s, OUTPUTS])) as Record<ShapeName, readonly PanelTab[]>,
 };

@@ -5,7 +5,10 @@
 // dome jobs in ten then draw the mount and the bulb again, within what
 // DM-77's refusal and DM-78 accept (DM-79); a dome
 // job's photo is placed by its three angles, each drawn across its range,
-// with no map orientation since version 1.7 (DM-92, DM-06, DM-09). Each
+// with no map orientation since version 1.7 (DM-92, DM-06, DM-09). Half
+// the dome jobs within those limits then draw the pointed pole on, with
+// outside relief and no vent hole, and the rest of the dome jobs draw it
+// across its full range (DM-79 v1.15), last of all. Each
 // job has its own generator, seeded from the run's seed, the shape and the
 // job's number (BJ-10), so any one job can be
 // run again alone. The fixed tests found before BJ-10 keep the earlier seeds.
@@ -206,6 +209,24 @@ function drawSlotEnds(r: Lcg, settings: Record<string, unknown>): void {
 }
 
 /**
+ * DM-79 v1.15: the pointed pole. Half the jobs that draw the mount within the limits turn it on, with outside relief and
+ * no vent hole, which it needs (DM-39), and κ drawn across its range; the other half leave it off. A job drawn across
+ * the full range draws it on or off, and κ across its range, whatever its relief and vent hole, so that DM-39's refusal
+ * of it is tested.
+ */
+function drawPointedPole(r: Lcg, settings: Record<string, unknown>, mount: MountDraw): void {
+  const { lo, hi } = numericSetting('dm-point-angle');
+  const on = r.next() < 0.5;
+  if (mount === 'within limits' && !on) return;
+  settings.pointedPole = on;
+  settings.pointAngle = lo + r.next() * (hi - lo);
+  if (mount === 'within limits') {
+    settings.reliefSide = 'outside';
+    settings.ventHole = 0;
+  }
+}
+
+/**
  * WR-60: one job with every setting drawn at random across its full range.
  * With `minPitch`, the pitch is drawn from minPitch to 2.5 mm; without it,
  * the shape's default pitch is used. New runs use the hashed seeds of BJ-10.
@@ -217,6 +238,8 @@ export function randomJob(shape: JobShape, seed: number, index: number, minPitch
     if (s.group !== shape && s.group !== 'tone') continue;
     if (s.key === 'pitch') continue;
     if (s.key === 'slotsFrom' || s.key === 'slotsTo') continue; // drawn after the mount, within its ranges (DM-101, DM-102)
+    if (s.key === 'cornerRadius') continue; // drawn last of all (NL-46)
+    if (s.key === 'pointAngle') continue; // drawn last of all, with the pointed pole (DM-79 v1.15)
     if (s.key === 'borderThickness' && r.next() < 0.5) continue; // half the jobs let it follow t_max (C-13)
     settings[s.key] = s.integer ? s.lo + Math.floor(r.next() * (s.hi - s.lo + 1)) : s.lo + r.next() * (s.hi - s.lo);
   }
@@ -234,6 +257,11 @@ export function randomJob(shape: JobShape, seed: number, index: number, minPitch
     settings.lock = r.next() < 0.3;
     settings.clip = pick(r, ['c', 'ring'] as const);
     settings.fit = pick(r, ['keep', 'fill'] as const);
+    // NL-46: after everything else the job draws, its photo included, so that all of that is drawn as before.
+    const photo = randomPhoto(r);
+    const { lo, hi } = numericSetting('nl-corner');
+    settings.cornerRadius = lo + r.next() * (hi - lo);
+    return { shape, seed, index, generator, settings, photo };
   } else if (shape === 'colour') {
     settings.lock = r.next() < 0.7;
     settings.fit = pick(r, ['keep', 'fill'] as const);
@@ -252,7 +280,10 @@ export function randomJob(shape: JobShape, seed: number, index: number, minPitch
     if (mount === 'within limits') drawMountWithinLimits(r, settings);
     // DM-101, DM-102: half the jobs let the slots' ends follow the neck; the rest draw them within the mount's ranges.
     if (r.next() < 0.5) drawSlotEnds(r, settings);
-    return { shape, seed, index, generator, settings, photo: randomPhoto(r), mount };
+    const photo = randomPhoto(r);
+    // DM-79 v1.15: after everything else the job draws, its photo included, so that all of that is drawn as before.
+    drawPointedPole(r, settings, mount);
+    return { shape, seed, index, generator, settings, photo, mount };
   }
   return { shape, seed, index, generator, settings, photo: randomPhoto(r) };
 }

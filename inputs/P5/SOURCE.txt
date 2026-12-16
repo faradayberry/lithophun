@@ -1,0 +1,26 @@
+File: mona-lisa-nightlight.png
+  Bytes: 1,024,192
+  SHA-256: d819252337b5cd13f48e0ee27698f1a23031daad47e359d8e7dabcf3911b91cc
+  Format: PNG, 1120 x 1420, 8-bit RGB, no color chunks or other metadata
+File: mona-lisa-color.png
+  Bytes: 4,549,729
+  SHA-256: 31c89d5c244da2e9723f87d64eba62ff487f0ea6b6e6f2b8ca62099ea6e90515
+  Format: PNG, 1600 x 2338, 8-bit RGB, no color chunks or other metadata
+Made from: Mona_Lisa_in_the_Louvre.jpg
+  Bytes: 7,211,924
+  SHA-256: d32ad4201cbb1cbdf6bad32db9357597e2743d922373ba6a1b309d9c22cd613b
+  SHA-1: 41a5cc653bd9f7e068fd1c76fd652ba9afcc07ee, the one Wikimedia Commons publishes
+  Format: JPEG, 3165 x 4667, 8-bit RGB, with a ProPhoto RGB color profile
+  File URL: https://upload.wikimedia.org/wikipedia/commons/c/cf/Mona_Lisa_in_the_Louvre.jpg
+Source page: https://commons.wikimedia.org/wiki/File:Mona_Lisa_in_the_Louvre.jpg
+How: The photo was converted from its own color profile to sRGB. The picture frame and its shadow were trimmed off the
+  edges, and the rest was resized to 1600 x 2338. Blue reflections in the protective glass were taken out of the dark hair
+  and dress. Made with Python 3.14, NumPy 2.5.0 and Pillow 12.2.0 on 12 December 2026.
+  mona-lisa-nightlight.png is the head and shoulders, in the proportions of the nightlight shade's picture area at its
+  defaults, 56 x 71 mm. It is black and white, its contrast raised to use the thickness range, and partly evened out for a
+  lamp low behind the shade.
+  mona-lisa-color.png is the whole painting, with stronger contrast and color, its blues drawn toward cyan, and the color
+  noise of its darkest parts calmed. It is made for the color panel with a saturation of 2 and a maximum thickness of 5 mm.
+Author / credit: photo by Wilfredo Rodríguez (Wilfredor), taken in the Louvre, Paris, on 29 January 2024. The painting is by
+  Leonardo da Vinci (died 1519) and is in the public domain.
+License: CC0 1.0 (public-domain dedication; no attribution required)

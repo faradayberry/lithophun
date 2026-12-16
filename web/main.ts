@@ -11,46 +11,43 @@ import type { ExportFormat } from '../src/export.js';
 import { cylinderPitchUnder, type PhotoFit } from '../src/cylinder.js';
 import { panelPitchUnder, type ClipType } from '../src/nightlight.js';
 import {
-  DOME_DEFAULTS, domePitchUnder, mountSizes, moveFrame, photoFrame, placementOf, roundedPlacement, slotEnds, slotsCrossScrews, turnFrame,
-  type DomeSettings, type PhotoFrame, type Placement,
+  DOME_DEFAULTS, domePitchUnder, mountSizes, moveFrame, photoFrame, placementOf, pointRise, roundedPlacement, slotEnds, slotsCrossScrews, supportsNote,
+  turnFrame, type DomeSettings, type PhotoFrame, type Placement,
 } from '../src/dome.js';
 import { colourLockedWidth, colourPitchUnder, colourPrintNote } from '../src/colour-panel.js';
-import {
-  BUILTIN_HEX, checkTrio, colourProfileFileText, normalHex, oklabInverse, parseColourProfileFile, pickedProfileSpec, slotProfile,
-  hexOf, type ColourProfileSpec, type SlotSpec, type TrioCheck,
-} from '../src/colour.js';
-import { addColourProfile, loadColourProfiles, loadSlotChoices, saveColourProfiles, saveSlotChoices, slotSpecOf, type SlotChoice } from '../src/colour-store.js';
+import { BUILTIN_HEX, checkTrio, normalHex, oklabInverse, pickedProfileSpec, slotProfile, hexOf, type TrioCheck } from '../src/colour.js';
+import type { SlotChoice } from '../src/colour-store.js';
 import { DEVICE_LIMITS, deviceClass, deviceLine, PitchRefusal, tooLongMessage } from '../src/limits.js';
 import { checkLine } from '../src/validate.js';
 import { download, hasSavePicker, MIME, pickFile, saveText } from './save.js';
 import type { ToneCurve } from '../src/photo.js';
-import {
-  GENERIC_WHITE,
-  lightRatio,
-  lightRatioText,
-  parseProfileFile,
-  profileFileText,
-  profileFrom,
-  type ProfileSpec,
-  type StoredProfileSpec,
-} from '../src/profile.js';
-import { addProfile, loadProfiles, loadTone, saveProfiles, saveTone, TONE_FIELD_DEFAULTS, type KeyValueStore, type ToneFields } from '../src/tone-store.js';
+import { lightRatio, lightRatioText, profileFrom } from '../src/profile.js';
+import { loadTone, saveTone, TONE_FIELD_DEFAULTS, type KeyValueStore, type ToneFields } from '../src/tone-store.js';
+import { SavedFilaments } from '../src/saved-profiles.js';
+import { calibrationSaid, saveMeasured } from '../src/saved-section.js';
 import { loadFolded, saveFolded, type FoldedPanels } from '../src/layout-store.js';
 import { Refusal } from '../src/refusal.js';
 import { formatValue, positionOf, SliderPair } from '../src/slider.js';
 import { checkValue, numericSetting, NUMERIC_SETTINGS, photoDefault, rangeOf, resetName, settingsFor, type NumericSetting } from '../src/ui-settings.js';
 import { AcceptedValues, keepsPreview, NO_PREVIEW, photoKey, shapeOutcome, type CheckOutcome, type PreviewSubject } from '../src/page-refusals.js';
 import { LatestOnly } from '../src/latest.js';
-import { photoType, placeProfiles, PROJECT_EXTENSION, projectBytes, projectJobName, readProject, SHAPE_FIELDS, type Project, type ProjectShape } from '../src/project.js';
+import { photoType, PROJECT_EXTENSION, projectBytes, projectJobName, readProject, SHAPE_FIELDS, type Project, type ProjectShape } from '../src/project.js';
 import { bodyPreset, resetPositionName, startPlacement } from '../src/dome-preset.js';
-import { initCalibration } from './calibration.js';
+import {
+  choosePreset, clearsPhoto, loadingText, mapSettingsBack, NO_PRESET, notLoadedText, photoStays, pictureArrived, presetForShape, replacesPicture, saturationBack, settingsOnArrival,
+  shownPreset, type MapSettings, type PresetPicture, type PresetState,
+} from '../src/picture-presets.js';
+import { addPhotoTo, initCalibration } from './calibration.js';
+import { initSavedFilaments, photoAdded, updateSavedFilaments } from './saved-filaments.js';
+import { showInMiddle } from './middle.js';
 import { initWhiteWindow } from './white-window.js';
 import { PanelTabs } from './tabs.js';
 import { guideFileName, printingGuide, type GuideFacts } from '../src/print-guide.js';
 import { plain } from '../src/page-text.js';
+import { viewAfter, viewedModel, viewFrom, type ViewedModel, type ViewName } from '../src/view-fit.js';
 import { COLOR_HELD_BACK, colorPanelSoon } from '../src/held-back.js';
 import { afterPreviewFailure, afterViewOutOfMemory, loadPrintPitch, previewLine, savePrintPitch, type PreviewFailure } from '../src/print-pitch.js';
-import { PreviewView, VIEW_STOPPED, type PhotoDrag, type ViewName } from './preview-gl.js';
+import { PreviewView, VIEW_STOPPED, type PhotoDrag } from './preview-gl.js';
 import {
   HONESTY_NOTE,
   LAMP_BACKGROUND,
@@ -107,7 +104,7 @@ let afterCrash = false;
 let kernelTimer = 0;
 /** RF-01: what the shape's checks said of the settings last: accepted, refused only for the triangle count ('over'), or refused. */
 let outcome: CheckOutcome['state'] = 'accepted';
-/** RF-03: the photo now chosen, as photoKey names it (the same file, or the same preset); null with none. */
+/** RF-03: the photo now chosen, as photoKey names it (the same file, or the same preset's picture); null with none. */
 let photoName: string | null = null;
 /** RF-04: each setting's last accepted value, for the slider ends that follow it. */
 const accepted = new AcceptedValues();
@@ -232,6 +229,7 @@ function initSliders(): void {
     // PJ-01, PJ-02: the reset, beside the number box; a button, so Tab reaches it and Enter or Space presses it.
     const reset = document.createElement('button');
     reset.type = 'button';
+    reset.setAttribute('autocomplete', 'off'); // PS-04
     reset.id = `${s.id}-reset`;
     reset.className = 'reset';
     reset.textContent = '↺';
@@ -561,7 +559,8 @@ function quickCheck(): CheckOutcome['state'] {
 
 let view: PreviewView | null = null;
 let preview: PreviewData | null = null;
-let previewShape: string | null = null;
+/** VF-01, VF-05: the last preview shown, with its shape and size, and the view's proportions then; unlike previewOf, it outlives an empty view. */
+let lastViewed: ViewedModel | null = null;
 let previewCoarse = false;
 /** PP-03: the preview in view was built at the print's pitch. */
 let previewPrint = false;
@@ -648,7 +647,9 @@ function recolour(newMesh = false): void {
   // PP-03: "(the print's)" after the pitch while the preview is at the print's pitch; the coarse grid's words while a slider or the photo moves.
   // RF-02: "(the print's <p> mm is over the limit)" while the pitch a refusal offers took the print's place.
   // PM-03: the triangles the preview builds, and "(half the wall, drawn twice)" for a twice-round wall built half (PM-02).
-  $('pv-status').textContent = previewLine(preview.pitch, preview.indices.length / 3, ms, { coarse: previewCoarse ? (dragFrame ? 'photo' : 'slider') : null, print: previewPrint, over: previewOver, half: preview.halfTurn !== undefined });
+  // CO-37: while Print pitch is off, the colour panel's colours are shown blended, and the line says so.
+  const blended = preview.shape === 'colour' && !previewPrint && !printPitch;
+  $('pv-status').textContent = previewLine(preview.pitch, preview.indices.length / 3, ms, { coarse: previewCoarse ? (dragFrame ? 'photo' : 'slider') : null, blended, print: previewPrint, over: previewOver, half: preview.halfTurn !== undefined });
 }
 
 /** RF-03: the shape and the photo now chosen; null with no photo. */
@@ -760,12 +761,21 @@ function lightingInput(s: NumericSetting): void {
   updateResets();
 }
 
-function setView(name: ViewName, resetDistance = false): void {
+/** VF-04: a view button, which keeps the user's zoom, or Reset view (UI-11), which does not. */
+function setView(name: ViewName, reset = false): void {
+  if (view && preview) view.look(viewFrom(name, preview, view.aspect, reset ? null : view.camera));
+}
+
+/**
+ * VF-01, VF-02, VF-05: a preview has come into the view, after `last`, the last one shown, or null before the first. The
+ * view starts again, moves back so that the whole model shows, or stays. The same is asked when the view's own size
+ * changes; `last` is then the preview in view, as it was shown before.
+ */
+function moveView(last: ViewedModel | null): void {
   if (!view || !preview) return;
-  // PV-41: at the lamp's height; the dome, lit by its bulb, at the sphere's centre (DM-85).
-  const lamp = preview.bulb ? preview.lampOrigin : lampPosition(preview, lampZ);
-  const target: [number, number, number] = [(preview.boundsMin[0] + preview.boundsMax[0]) / 2, (preview.boundsMin[1] + preview.boundsMax[1]) / 2, lamp[2]];
-  view.setView(name, target, preview.front, resetDistance, preview.straightBelow === true); // DM-99: the dome's Below looks straight up
+  lastViewed = viewedModel(preview, previewOf?.photo ?? null, view.aspect);
+  const now = view.camera, next = viewAfter(last, lastViewed, preview, now);
+  if (next !== now) view.look(next);
 }
 
 // ---- DM-93 to DM-96: moving the dome's photo round the sphere.
@@ -845,6 +855,12 @@ const photoDrag: PhotoDrag = {
   },
 };
 
+/** A drag still under way when another photo comes, or none, ends with the photo it moved: that photo's angles are no longer the job's (MP-11). */
+function dropDrag(): void {
+  dragFrame = null;
+  dragPlacement = null;
+}
+
 /** DM-96: Reset position puts the photo back where it starts: the preset's placement, or the defaults. */
 function resetPosition(): void {
   showPlacement(startPlacement(bodyPreset(presetChoice().value)));
@@ -856,9 +872,10 @@ function resetPosition(): void {
 
 function receivePreview(data: PreviewData, ms: number, coarse: boolean, print: boolean, over: number | null): void {
   if (!view) return;
-  const shapeChanged = previewShape !== data.shape;
+  const shapeChanged = lastViewed?.shape !== data.shape;
+  // VF-01: an empty view is of no photo, so one that comes after it counts as another.
+  const last = lastViewed && { ...lastViewed, photo: previewOf?.photo ?? null };
   preview = data;
-  previewShape = data.shape;
   previewCoarse = coarse;
   previewPrint = print;
   previewOver = over;
@@ -883,7 +900,7 @@ function receivePreview(data: PreviewData, ms: number, coarse: boolean, print: b
   $('preview-buttons').hidden = false;
   $('preview-empty').hidden = true;
   recolour(true);
-  if (shapeChanged) setView('front', true);
+  moveView(last); // PV-41, VF-01, VF-05
   $('pv-status').textContent += ` Geometry built in ${ms.toFixed(0)} ms.`;
 }
 
@@ -897,8 +914,8 @@ const store: KeyValueStore | null = (() => {
     return null;
   }
 })();
-/** FC-41: the saved profiles, listed after the generic white in C-10's list. */
-let profiles: StoredProfileSpec[] = loadProfiles(store);
+/** SF-20: the saved filament profiles, which every open tab of the site shares, and the ones this page uses: the white (C-10) and the color panel's three (CO-06). */
+const filaments = new SavedFilaments(store);
 /** TB-01 to TB-09: the side panels' tabs, from when the page starts. */
 let tabs: PanelTabs | null = null;
 /** PG-01: the last passing build's facts for its printing guide. */
@@ -921,29 +938,28 @@ async function saveGuide(): Promise<void> {
 const GENERIC_OPTION = 'generic-white';
 const savedOption = (name: string) => `saved:${name}`;
 
-function fillProfiles(chosen: string | null): void {
-  const select = $<HTMLSelectElement>('tone-profile');
-  select.replaceChildren();
-  const add = (value: string, label: string) => {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    select.append(option);
-  };
-  add(GENERIC_OPTION, 'Generic white (provisional)');
-  for (const p of profiles) add(savedOption(p.name), p.measured ? `${p.name} (measured ${p.measured})` : p.name);
-  select.value = chosen !== null && profiles.some((p) => p.name === chosen) ? savedOption(chosen) : GENERIC_OPTION;
+const profileLabel = (p: { name: string; measured?: string }) => (p.measured ? `${p.name} (measured ${p.measured})` : p.name);
+
+/** A drop-down's options, each a value and its text, and the one chosen. The options are written only when they change. */
+function fillSelect(id: string, options: [string, string][], chosen: string): void {
+  const select = $<HTMLSelectElement>(id);
+  if (JSON.stringify([...select.options].map((o) => [o.value, o.textContent])) !== JSON.stringify(options)) {
+    select.replaceChildren(
+      ...options.map(([value, label]) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        return option;
+      }),
+    );
+  }
+  select.value = chosen;
 }
 
-/** The chosen stored profile, or null for the generic white. */
-function chosenProfile(): StoredProfileSpec | null {
-  const value = $<HTMLSelectElement>('tone-profile').value;
-  return profiles.find((p) => savedOption(p.name) === value) ?? null;
-}
-
-/** C-10: the job's filament profile. */
-function readProfile(): ProfileSpec {
-  return chosenProfile() ?? GENERIC_WHITE;
+/** C-10, FC-41: the generic white, then the saved white profiles; the one in use is chosen. */
+function fillProfiles(): void {
+  const saved = filaments.whites.profiles.map((p): [string, string] => [savedOption(p.name), profileLabel(p)]);
+  fillSelect('tone-profile', [[GENERIC_OPTION, 'Generic white (provisional)'], ...saved], filaments.used === null ? GENERIC_OPTION : savedOption(filaments.used));
 }
 
 function readToneFields(): ToneFields {
@@ -955,7 +971,7 @@ function readToneFields(): ToneFields {
     gamma: $<HTMLInputElement>('gamma').value,
     polarity: choice('polarity') === 'negative' ? 'negative' : 'positive',
     curve: choice('tone-curve') as ToneCurve,
-    profile: chosenProfile()?.name ?? null,
+    profile: filaments.used,
   };
 }
 
@@ -967,18 +983,17 @@ function applyToneFields(fields: ToneFields): void {
   setBox('gamma', fields.gamma);
   setChoice('polarity', fields.polarity);
   setChoice('tone-curve', fields.curve);
-  fillProfiles(fields.profile);
+  filaments.use(fields.profile);
+  fillProfiles();
   followTMax();
   updateEnds();
 }
 
 /** FC-04, FC-05: the light ratio beside the profile, and the note beside a Linear curve with a stored profile. */
 function showToneNotes(): void {
-  const stored = chosenProfile();
-  $('light-ratio').textContent = `Light ratio ${lightRatioText(lightRatio(profileFrom(readProfile()), num('t-min'), num('t-max')))}`;
-  $('linear-note').hidden = !(stored && choice('tone-curve') === 'linear');
-  $<HTMLButtonElement>('profile-delete').disabled = !stored;
-  $<HTMLButtonElement>('profile-save-file').disabled = !stored;
+  $('light-ratio').textContent = `Light ratio ${lightRatioText(lightRatio(profileFrom(filaments.white()), num('t-min'), num('t-max')))}`;
+  $('linear-note').hidden = !(filaments.used !== null && choice('tone-curve') === 'linear');
+  updateSavedFilaments(); // SF-16
 }
 
 /** Any change in the Tone section: remember it (FC-03) and update its notes. */
@@ -987,88 +1002,35 @@ function toneChanged(): void {
   showToneNotes();
 }
 
-function profileStatus(text: string, bad = false): void {
-  const el = $('profile-status');
-  el.textContent = plain(text);
-  el.classList.toggle('bad', bad);
-}
-
-/** FC-41: adds a profile under a name not yet in use, chooses it and rebuilds; returns the name given. */
-function addAndChoose(profile: StoredProfileSpec): string {
-  const added = addProfile(profiles, profile);
-  profiles = added.list;
-  saveProfiles(store, profiles);
-  fillProfiles(added.name);
-  toneChanged();
-  geometryChanged('choice');
-  return added.name;
+/**
+ * Runs something that may change the saved profiles or the ones in use, and
+ * lets the rest of the page follow (SF-16, SF-20): its lists, its notes and
+ * the saved profiles' section. If the job now uses another profile, or the
+ * same one under a new name (SF-11), it is built again.
+ */
+function changeFilaments<T>(work: () => T): T {
+  const inUse = () => [JSON.stringify(filaments.white()), JSON.stringify(filaments.slotSpecs())];
+  const [white, slots] = inUse();
+  const result = work();
+  const [whiteNow, slotsNow] = inUse();
+  fillProfiles();
+  fillSlots();
+  if (whiteNow !== white) toneChanged();
+  else updateSavedFilaments();
+  if (slotsNow !== slots) {
+    showTrio();
+    colourStatus('');
+  }
+  if (whiteNow !== white || (slotsNow !== slots && shape() === 'colour')) geometryChanged('choice');
+  return result;
 }
 
 /** FC-03: slice 1's defaults and the generic white profile. Saved profiles stay. */
 function resetTone(): void {
   applyToneFields({ ...TONE_FIELD_DEFAULTS });
   toneChanged();
-  profileStatus('');
   showShape();
   geometryChanged('choice');
-}
-
-function deleteProfile(): void {
-  const stored = chosenProfile();
-  if (!stored || !window.confirm(`Delete the profile "${stored.name}"?`)) return;
-  profiles = profiles.filter((p) => p !== stored);
-  saveProfiles(store, profiles);
-  fillProfiles(null);
-  toneChanged();
-  profileStatus(`Deleted "${stored.name}". The generic white profile is chosen.`);
-  geometryChanged('choice');
-}
-
-/** FC-42: writes the chosen stored profile to a profile file (FC-43). */
-async function saveProfileFile(): Promise<void> {
-  const stored = chosenProfile();
-  if (!stored) return;
-  const suggestedName = `${stored.name.replace(/[^A-Za-z0-9_-]/g, '_')}.json`;
-  if (!hasSavePicker()) {
-    // WR-20: no save-file picker here, so the same text is saved as a download.
-    download(suggestedName, [profileFileText(stored)], MIME.json);
-    profileStatus(`Downloaded ${suggestedName}.`);
-    return;
-  }
-  const handle = await pickFile({ suggestedName, types: [{ description: 'Lithophun profile', accept: { 'application/json': ['.json'] } }] });
-  if (!handle) return;
-  try {
-    const writable = await handle.createWritable();
-    await writable.write(profileFileText(stored));
-    await writable.close();
-    profileStatus(`Wrote ${handle.name}.`);
-  } catch (error) {
-    profileStatus(`The profile file could not be written: ${String(error)}`, true);
-  }
-}
-
-/**
- * FC-42, CO-63: adds the profile in a profile file; one that FC-43 or CO-63
- * refuses is not added. A white profile is chosen under Tone; a colour
- * profile joins the colour filaments' lists.
- */
-async function loadProfileFile(file: File, status: (text: string, bad?: boolean) => void = profileStatus): Promise<void> {
-  try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-    const colour = parseColourProfileFile(text);
-    if (colour) {
-      // WR-76: a color profile serves only the color panel, which is held back: it is not added.
-      if (COLOR_HELD_BACK) throw colorPanelSoon('WR-76');
-      const name = addColour(colour);
-      showTrio();
-      status(`Added the color profile "${name}" from ${file.name}. Choose it for a filament under Color filaments.`);
-      return;
-    }
-    const name = addAndChoose(parseProfileFile(text));
-    status(`Added "${name}" from ${file.name}, and chose it under Tone.`);
-  } catch (error) {
-    status(error instanceof Refusal ? `${file.name} was not added. ${error.message}.` : `${file.name} could not be read: ${String(error)}`, true);
-  }
 }
 
 /** The Tone section, C-04 to C-10, shared by the three shapes. */
@@ -1081,68 +1043,37 @@ function readTone(): ToneParams {
     brightness: num('brightness'),
     contrast: num('contrast'),
     gamma: num('gamma'),
-    profile: readProfile(),
+    profile: filaments.white(),
   };
 }
 
 // ---- The Colour filaments section (CO-06, CO-22, CO-52, CO-63, CO-74).
 
-let colourProfiles: ColourProfileSpec[] = loadColourProfiles(store);
-let slotChoices: SlotChoice[] = loadSlotChoices(store);
 const BUILTIN_ORDER = ['cyan', 'magenta', 'yellow'] as const;
 const slotValue = (c: SlotChoice) => (c.kind === 'builtin' ? `builtin:${c.colour}` : c.kind === 'saved' ? `saved:${c.name}` : 'picked');
-const colourLabel = (p: ColourProfileSpec) => (p.measured ? `${p.name} (measured ${p.measured})` : p.name);
 
-function option(select: HTMLSelectElement, value: string, label: string): void {
-  const o = document.createElement('option');
-  o.value = value;
-  o.textContent = label;
-  select.append(o);
-}
-
-/** Each slot's list: the built-ins, the saved colour profiles, and a picked colour; and the saved list itself. */
+/** Each slot's list: the built-ins, the saved colour profiles, and a picked colour. */
 function fillSlots(): void {
-  for (let k = 0; k < 3; k++) {
-    const select = $<HTMLSelectElement>(`cf-slot${k + 1}`);
-    select.replaceChildren();
-    for (const c of BUILTIN_ORDER) option(select, `builtin:${c}`, `${c[0].toUpperCase()}${c.slice(1)} (built-in, provisional)`);
-    for (const p of colourProfiles) option(select, `saved:${p.name}`, colourLabel(p));
-    option(select, 'picked', 'Picked color');
-    const c = slotChoices[k];
-    if (c.kind === 'saved' && !colourProfiles.some((p) => p.name === c.name)) slotChoices[k] = { kind: 'builtin', colour: BUILTIN_ORDER[k] };
-    select.value = slotValue(slotChoices[k]);
-    const chosen = slotChoices[k];
-    if (chosen.kind === 'picked') $<HTMLInputElement>(`cf-pick${k + 1}`).value = chosen.hex.toLowerCase();
-  }
-  const saved = $<HTMLSelectElement>('cf-saved');
-  const before = saved.value;
-  saved.replaceChildren();
-  for (const p of colourProfiles) option(saved, p.name, colourLabel(p));
-  if (colourProfiles.some((p) => p.name === before)) saved.value = before;
-  $<HTMLButtonElement>('cf-delete').disabled = colourProfiles.length === 0;
-  $<HTMLButtonElement>('cf-save-file').disabled = colourProfiles.length === 0;
-}
-
-/** CO-06: the job's three slots. */
-function readSlots(): SlotSpec[] {
-  return slotChoices.map((c, k) => slotSpecOf(c, colourProfiles, k));
+  const builtin = BUILTIN_ORDER.map((c): [string, string] => [`builtin:${c}`, `${c[0].toUpperCase()}${c.slice(1)} (built-in, provisional)`]);
+  const saved = filaments.colours.profiles.map((p): [string, string] => [`saved:${p.name}`, profileLabel(p)]);
+  filaments.slots.forEach((c, k) => {
+    fillSelect(`cf-slot${k + 1}`, [...builtin, ...saved, ['picked', 'Picked color']], slotValue(c));
+    if (c.kind === 'picked') $<HTMLInputElement>(`cf-pick${k + 1}`).value = c.hex.toLowerCase();
+  });
 }
 
 function slotChanged(k: number): void {
   const value = $<HTMLSelectElement>(`cf-slot${k + 1}`).value;
-  if (value.startsWith('builtin:')) slotChoices[k] = { kind: 'builtin', colour: value.slice(8) as keyof typeof BUILTIN_HEX };
-  else if (value.startsWith('saved:')) slotChoices[k] = { kind: 'saved', name: value.slice(6) };
-  else slotChoices[k] = { kind: 'picked', hex: normalHex($<HTMLInputElement>(`cf-pick${k + 1}`).value) };
-  saveSlotChoices(store, slotChoices);
-  showTrio();
-  geometryChanged('choice');
+  const choice: SlotChoice = value.startsWith('builtin:') ? { kind: 'builtin', colour: value.slice(8) as keyof typeof BUILTIN_HEX }
+    : value.startsWith('saved:') ? { kind: 'saved', name: value.slice(6) }
+    : { kind: 'picked', hex: normalHex($<HTMLInputElement>(`cf-pick${k + 1}`).value) };
+  changeFilaments(() => filaments.chooseSlot(k, choice));
 }
 
 /** CO-52: a picked colour; the swatch and checks follow at once, the build when the picker is closed. */
 function pickChanged(k: number, settled: boolean): void {
-  if (slotChoices[k].kind !== 'picked') return;
-  slotChoices[k] = { kind: 'picked', hex: normalHex($<HTMLInputElement>(`cf-pick${k + 1}`).value) };
-  saveSlotChoices(store, slotChoices);
+  if (filaments.slots[k].kind !== 'picked') return;
+  filaments.chooseSlot(k, { kind: 'picked', hex: normalHex($<HTMLInputElement>(`cf-pick${k + 1}`).value) });
   showTrio();
   if (settled) geometryChanged('choice');
 }
@@ -1198,12 +1129,12 @@ function drawWheel(trio: TrioCheck | null): void {
 
 /** CO-19 to CO-22 on the chosen filaments, beside them (CO-74), with the swatches and the wheel. */
 function showTrio(): void {
-  $('cf-picked-note').hidden = !slotChoices.some((c) => c.kind === 'picked');
-  for (let k = 0; k < 3; k++) $(`cf-pick${k + 1}-row`).hidden = slotChoices[k].kind !== 'picked';
+  $('cf-picked-note').hidden = !filaments.slots.some((c) => c.kind === 'picked');
+  for (let k = 0; k < 3; k++) $(`cf-pick${k + 1}-row`).hidden = filaments.slots[k].kind !== 'picked';
   let trio: TrioCheck | null = null;
   let problem: string | null = null;
   try {
-    trio = checkTrio(readSlots().map(slotProfile));
+    trio = checkTrio(filaments.slotSpecs().map(slotProfile));
   } catch (error) {
     problem = error instanceof Refusal ? error.message : String(error);
   }
@@ -1226,68 +1157,21 @@ function showTrio(): void {
     : '';
 }
 
-function colourStatus(text: string, bad = false): void {
-  const el = $('cf-status');
-  el.textContent = plain(text);
-  el.classList.toggle('bad', bad);
-}
-
-/** CO-63 with FC-41: adds a colour profile under a name not yet in use; returns the name given. */
-function addColour(profile: ColourProfileSpec): string {
-  const added = addColourProfile(colourProfiles, profile);
-  colourProfiles = added.list;
-  saveColourProfiles(store, colourProfiles);
-  fillSlots();
-  $<HTMLSelectElement>('cf-saved').value = added.name;
-  return added.name;
+/** SF-31: what Save as profile did, under the three filaments, until they change. */
+function colourStatus(text: string): void {
+  $('cf-status').textContent = text;
 }
 
 /** CO-63: a picked colour saved as a colour profile, and chosen for its slot in place of the picked colour. */
 function keepPicked(k: number): void {
-  const c = slotChoices[k];
+  const c = filaments.slots[k];
   if (c.kind !== 'picked') return;
-  const name = addColour(pickedProfileSpec(c.hex));
-  slotChoices[k] = { kind: 'saved', name };
-  saveSlotChoices(store, slotChoices);
-  fillSlots();
-  showTrio();
+  const name = changeFilaments(() => {
+    const saved = filaments.add(pickedProfileSpec(c.hex));
+    filaments.chooseSlot(k, { kind: 'saved', name: saved });
+    return saved;
+  });
   colourStatus(`Saved the picked color as "${name}", now filament ${k + 1}.`);
-  geometryChanged('choice');
-}
-
-function deleteColour(): void {
-  const name = $<HTMLSelectElement>('cf-saved').value;
-  if (!name || !window.confirm(`Delete the color profile "${name}"?`)) return;
-  colourProfiles = colourProfiles.filter((p) => p.name !== name);
-  saveColourProfiles(store, colourProfiles);
-  const used = slotChoices.some((c) => c.kind === 'saved' && c.name === name);
-  fillSlots(); // a slot that used it goes back to its built-in
-  saveSlotChoices(store, slotChoices);
-  showTrio();
-  colourStatus(`Deleted "${name}".${used ? ' The filaments that used it are back to their built-in colors.' : ''}`);
-  if (used) geometryChanged('choice');
-}
-
-/** CO-63 with FC-42: writes the chosen saved colour profile to a profile file. */
-async function saveColourFile(): Promise<void> {
-  const p = colourProfiles.find((x) => x.name === $<HTMLSelectElement>('cf-saved').value);
-  if (!p) return;
-  const suggestedName = `${p.name.replace(/[^A-Za-z0-9_-]/g, '_')}.json`;
-  if (!hasSavePicker()) {
-    download(suggestedName, [colourProfileFileText(p)], MIME.json);
-    colourStatus(`Downloaded ${suggestedName}.`);
-    return;
-  }
-  const handle = await pickFile({ suggestedName, types: [{ description: 'Lithophun profile', accept: { 'application/json': ['.json'] } }] });
-  if (!handle) return;
-  try {
-    const writable = await handle.createWritable();
-    await writable.write(colourProfileFileText(p));
-    await writable.close();
-    colourStatus(`Wrote ${handle.name}.`);
-  } catch (error) {
-    colourStatus(`The profile file could not be written: ${String(error)}`, true);
-  }
 }
 
 // C-13: a border thickness equals t_max and follows it until the user edits
@@ -1360,7 +1244,7 @@ function readShapeParams(): BuildParams {
       layerHeight: num('cp-layer-height'),
       tc: num('cf-tc'),
       saturation: num('cf-saturation'),
-      slots: readSlots(),
+      slots: filaments.slotSpecs(),
     };
   }
   if (shape() === 'cylinder') {
@@ -1417,6 +1301,9 @@ function readShapeParams(): BuildParams {
       borderWidth: num('dm-border-width'),
       borderStyle: pick<'thick' | 'thin'>('dm-border-style'),
       borderThickness: borderThickness('dm-border-thickness'),
+      // DM-104, DM-105: the switch is off whenever the relief side or the vent hole does not allow it (showShape).
+      pointedPole: isOn('dm-pointed'),
+      pointAngle: num('dm-point-angle'),
     };
   }
   return {
@@ -1433,6 +1320,7 @@ function readShapeParams(): BuildParams {
     standoff: num('nl-standoff'),
     webHeight: num('nl-web'),
     shoulder: num('nl-shoulder'),
+    cornerRadius: num('nl-corner'),
     fit: choice('nl-fit') as PhotoFit,
     pitch: num('nl-pitch'),
   };
@@ -1451,6 +1339,25 @@ function setExportEnabled(): void {
 function setDisabled(id: string, disabled: boolean): void {
   $<HTMLInputElement>(id).disabled = disabled;
   $<HTMLInputElement>(`${id}-slider`).disabled = disabled;
+}
+
+/** DM-50: the Pointed pole switch's hint, and what it says instead while the relief side or the vent hole does not allow it. */
+const POINTED_HINT = 'Prints without supports: the bottom of the globe comes to a shallow point. Seen from below, the picture looks as it does on a round globe.';
+const POINTED_NEEDS = 'Needs outside relief and no vent hole.';
+/**
+ * DM-50 v1.16: the point angle and the sphere diameter in use, for the point's rise and the supports note: a value the
+ * page refuses leaves them as they were (UA-03).
+ */
+const pointInUse = { angle: DOME_DEFAULTS.pointAngle, sphere: DOME_DEFAULTS.sphereDiameter };
+/** UA-03: whether a setting's value, as it stands, lies within its range. */
+function inItsRange(id: string): boolean {
+  const s = numericSetting(id);
+  return checkValue(s, num(id), rangeOf(s, settingValue)) === null;
+}
+
+/** Writes a text only where it changed, so that a screen reader is not told it again. */
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
 }
 
 function showShape(): void {
@@ -1483,8 +1390,20 @@ function showShape(): void {
   $('dm-back-field').hidden = !(disc && choice('dm-layout') === 'half');
   $('dm-manual-row').hidden = !disc || choice('dm-circle') !== 'manual';
   showMovePhoto();
-  // DM-53, DM-61: with no vent hole, the supports note sits beside the export button.
+  // DM-50, DM-104: the pointed pole needs outside relief and no vent hole; without them its switch turns off and is
+  // disabled, and its hint says so. Its angle shows under it while it is on, with how far the point rises (DM-106).
+  const pointed = $<HTMLInputElement>('dm-pointed');
+  const pointAllowed = choice('dm-relief') === 'outside' && !(num('dm-vent') > 0);
+  if (!pointAllowed) pointed.checked = false;
+  pointed.disabled = !pointAllowed;
+  setText($('dm-pointed-hint'), pointAllowed ? POINTED_HINT : POINTED_NEEDS);
+  $('dm-point-field').hidden = !pointed.checked;
+  if (inItsRange('dm-point-angle')) pointInUse.angle = num('dm-point-angle');
+  if (inItsRange('dm-sphere')) pointInUse.sphere = num('dm-sphere');
+  setText($('dm-point-rise'), `At this size the point rises ${pointRise(pointInUse.sphere, pointInUse.angle).toFixed(1)} mm.`);
+  // DM-53, DM-61: with no vent hole, the supports note sits beside the export button: supports, or with the pointed pole none.
   $('dm-supports').hidden = kind !== 'dome' || num('dm-vent') > 0;
+  setText($('dm-supports'), supportsNote({ pointedPole: pointed.checked, pointAngle: pointInUse.angle }));
   // DM-103: under the slots, while they cross the thumb screws' band.
   $('dm-screw-note').hidden = !slotsCrossScrews({
     screwOffset: num('dm-screw-offset'),
@@ -1660,7 +1579,8 @@ async function onBuildMessage(event: MessageEvent): Promise<void> {
   const ack = () => buildWorker.postMessage({ kind: 'relay-ack' } satisfies ToWorker);
   switch (message.kind) {
     case 'photo-ready':
-      hasPhoto = true;
+      if (!photoFile) return; // cleared by Your photo while it was being read (DM-81, MP-04)
+      hasPhoto = !replacesPicture(presets); // MP-05: not the other shape's picture, while this shape's own is on its way
       photoSize = { width: message.width, height: message.height };
       setExportEnabled();
       aspect = message.width / message.height;
@@ -1675,6 +1595,7 @@ async function onBuildMessage(event: MessageEvent): Promise<void> {
       if (outcome === 'accepted') requestBuild();
       return;
     case 'photo-failed':
+      if (!photoFile) return;
       hasPhoto = false;
       showStatus(message.message, true);
       return;
@@ -1815,10 +1736,11 @@ function heightEdited(height?: number): void {
 
 /**
  * C-02: a photo chosen, or opened with a project: both workers read it, and
- * the job is built once it is read. `preset` names the preset whose map it is
- * (RF-03: the same preset is the same photo).
+ * the job is built once it is read. `preset` names the preset's picture it is
+ * (RF-03: the same picture is the same photo; the Mona Lisa's are two, MP-06).
  */
 function usePhoto(file: File, preset: string | null = null): void {
+  dropDrag();
   photoFile = file;
   photoName = photoKey(file, preset);
   photoSize = null;
@@ -1838,6 +1760,7 @@ function usePhoto(file: File, preset: string | null = null): void {
 
 /** No photo, as when the page opens: what was built goes, nothing more is built, and the preview is empty. */
 function clearPhoto(): void {
+  dropDrag();
   photoFile = null;
   photoName = null;
   photoSize = null;
@@ -1852,23 +1775,68 @@ function clearPhoto(): void {
   showStatus('Choose a photo to start.');
 }
 
-// ---- DM-80 to DM-84, DM-88 to DM-91: the dome's Preset choice.
+// ---- DM-80 to DM-84, DM-88 to DM-91, MP-01 to MP-06, MP-10, MP-11: the Preset choices of the dome, the nightlight shade and the color panel.
 
-/** DM-82, DM-89: each map's bytes, fetched from beside the page the first time its preset is chosen, and kept. */
+/** DM-82, DM-89, MP-06: each picture's bytes, fetched from beside the page the first time a preset needs it, and kept. */
 const presetMaps = new Map<string, Promise<ArrayBuffer>>();
-/** The photo the preset loaded, while the preset lasts. */
-let presetPhoto: File | null = null;
-/** Counts the preset's changes, so that a map arriving after the preset changed is dropped. */
-let presetTurn = 0;
+/** MP-04: the one preset in force, on whatever shape, with the photo it loaded and the one on its way. */
+let presets: PresetState = NO_PRESET;
 
+/** The shapes with a Preset choice, and how the ids of its parts begin: the dome's is a drop-down, the others' rows of buttons (UI-24). */
+const PRESET_IDS = { dome: 'dm-preset', nightlight: 'nl-preset', colour: 'cp-preset' } as const;
 const presetChoice = () => $<HTMLSelectElement>('dm-preset');
+/** What the color panel's Saturation reads now, whatever the shape. */
+const saturationReads = () => $<HTMLInputElement>('cf-saturation').value;
+/** What the settings that a body's preset sets read now, whatever the shape. */
+const mapSettingsRead = (): MapSettings => ({
+  photoKind: choice('dm-kind'),
+  facingAngle: $<HTMLInputElement>('dm-facing').value,
+  faceTilt: $<HTMLInputElement>('dm-tilt').value,
+  photoTurn: $<HTMLInputElement>('dm-turn').value,
+});
+
+/** Writes settings, by the core's keys, into their fields on the page. */
+function setFields(kind: ProjectShape, settings: Readonly<Record<string, string | number>>): void {
+  for (const f of SHAPE_FIELDS[kind]) {
+    if (!(f.key in settings)) continue;
+    if (f.kind === 'number') setBox(f.id, String(settings[f.key]));
+    else if (f.kind === 'choice') setChoice(f.id, String(settings[f.key]));
+  }
+}
 
 /**
- * DM-83, DM-84, DM-90, DM-91: while a body is chosen, its credit, its note if
- * it has one, and the tone note. DM-96: Reset position reads As seen from
- * Earth while Moon is chosen.
+ * What the page has of presets from now on; every change of it goes through
+ * here. MP-10: once the Mona Lisa has ended, Saturation goes back to what it
+ * read before the preset set it, unless the user has changed it since. MP-11:
+ * once a body's map is no longer the photo, the photo kind and the three angles
+ * go back to what they read before one was, and what only a Disc shows comes
+ * back, or goes, with them.
+ */
+function setPresets(next: PresetState): void {
+  const saturation = saturationBack(presets, next, saturationReads());
+  const map = mapSettingsBack(presets, next);
+  presets = next;
+  if (saturation !== null) setBox('cf-saturation', saturation);
+  if (map === null) return;
+  setFields('dome', map);
+  showShape();
+  updateEnds();
+}
+
+/**
+ * MP-04: every shape's Preset choice reads the preset in force if the shape
+ * offers it, and otherwise Your photo. MP-03: the Mona Lisa's credit shows
+ * while it is chosen. DM-83, DM-84, DM-90, DM-91: while a body is chosen, its
+ * credit, its note if it has one, and the tone note. DM-96: Reset position
+ * reads As seen from Earth while Moon is chosen.
  */
 function showPreset(): void {
+  for (const kind of ['nightlight', 'colour'] as const) {
+    const shown = shownPreset(presets, kind);
+    setChoice(PRESET_IDS[kind], shown);
+    $(`${PRESET_IDS[kind]}-about`).hidden = shown === 'photo';
+  }
+  presetChoice().value = shownPreset(presets, 'dome');
   const preset = bodyPreset(presetChoice().value);
   $('dm-preset-about').hidden = !preset;
   $('dm-preset-credit').textContent = preset?.credit ?? '';
@@ -1884,14 +1852,17 @@ function showPreset(): void {
   updateResets();
 }
 
-/** The map's loading, or why it failed, under the preset. */
-function presetStatus(text: string, bad = false): void {
-  const el = $('dm-preset-status');
-  el.textContent = plain(text);
-  el.classList.toggle('bad', bad);
+/** What a preset's picture is doing, loading or why it failed, under the Preset choice of its shape; null empties all three. */
+function presetStatus(picture: PresetPicture | null, text = '', bad = false): void {
+  for (const [kind, id] of Object.entries(PRESET_IDS)) {
+    const own = picture?.shape === kind;
+    const el = $(`${id}-status`);
+    el.textContent = own ? plain(text) : '';
+    el.classList.toggle('bad', own && bad);
+  }
 }
 
-/** A preset's map, from beside the page on this site (DM-82, DM-89). */
+/** A preset's picture, from beside the page on this site (DM-82, DM-89, MP-06). */
 async function fetchPresetMap(file: string): Promise<ArrayBuffer> {
   const response = await fetch(file);
   if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
@@ -1899,22 +1870,56 @@ async function fetchPresetMap(file: string): Promise<ArrayBuffer> {
 }
 
 /**
- * DM-81, DM-88, DM-97: a body loads its map as the photo of its file name,
- * sets the photo kind to Map and places it at the facing angle, face tilt and
- * photo turn its table gives; every other setting keeps its value. Your photo
- * ends the preset and clears the photo the preset loaded.
+ * DM-81, DM-88, MP-02, MP-04: the user changed a shape's Preset choice. A
+ * preset loads its picture as the photo; Your photo ends the preset and clears
+ * the photo it loaded.
  */
-async function presetChosen(): Promise<void> {
-  const turn = ++presetTurn;
+async function presetChosen(kind: keyof typeof PRESET_IDS = 'dome'): Promise<void> {
+  const chosen = kind === 'dome' ? presetChoice().value : choice(PRESET_IDS[kind]);
+  const clear = clearsPhoto(presets, kind, chosen);
+  setPresets(choosePreset(presets, kind, chosen));
   showPreset();
-  const preset = bodyPreset(presetChoice().value);
-  if (!preset) {
-    presetStatus('');
-    if (photoFile && photoFile === presetPhoto) clearPhoto();
-    presetPhoto = null;
-    return;
-  }
-  presetStatus(`Loading the ${preset.name} map…`);
+  if (clear) clearPhoto();
+  await loadPreset();
+}
+
+/**
+ * MP-05: the shape changed. With the Mona Lisa in force, a shape with its own
+ * picture of it loads that one in place of the other shape's, and the page
+ * neither previews nor builds until it arrives. If the shape changes again
+ * first, to one that keeps the photo that is there, that photo is used at once.
+ */
+function shapeChosen(): void {
+  const before = presets;
+  setPresets(presetForShape(presets, shape()));
+  if (presets === before) return;
+  holdPhoto();
+  void loadPreset();
+}
+
+/** MP-05: the photo that is there is not used while the shape's own picture is on its way in its place, and is once that wait is over. */
+function holdPhoto(): void {
+  hasPhoto = photoSize !== null && !afterCrash && !replacesPicture(presets);
+  updateResets(); // PJ-01: the color panel's default height follows the photo
+  if (!replacesPicture(presets)) return;
+  showList('warnings', []);
+  showList('checks', []);
+  showStatus(loadingText(presets.loading!));
+}
+
+/**
+ * Loads the picture the preset in force waits for, if any. Once it has come it
+ * is the photo, and the settings the preset gives are set: for a body, Map and
+ * the facing angle, face tilt and photo turn its table gives (DM-81, DM-88,
+ * DM-97), for as long as its map is the photo (MP-11); for the Mona Lisa on the
+ * color panel, Saturation, once while it is in force (MP-02, MP-10). Every other
+ * setting keeps its value. If it cannot be loaded, the choice goes back to Your
+ * photo, and the photo that was there stays.
+ */
+async function loadPreset(): Promise<void> {
+  const preset = presets.loading;
+  presetStatus(preset, preset ? loadingText(preset) : '');
+  if (!preset) return;
   let bytes: ArrayBuffer;
   try {
     let map = presetMaps.get(preset.file);
@@ -1922,33 +1927,39 @@ async function presetChosen(): Promise<void> {
     bytes = await map;
   } catch (error) {
     presetMaps.delete(preset.file); // the next choice of it tries again
-    if (turn !== presetTurn) return;
-    endPreset();
-    presetStatus(`The ${preset.name} map could not be loaded: ${reason(error)}. Choose ${preset.name} to try again.`, true);
+    if (presets.loading !== preset) return;
+    const held = replacesPicture(presets);
+    endPreset(photoStays(presets));
+    presetStatus(preset, notLoadedText(preset, reason(error)), true);
+    if (held) {
+      // MP-05: the new shape is previewed and built with the other picture after all.
+      holdPhoto();
+      geometryChanged('choice');
+    }
     return;
   }
-  if (turn !== presetTurn) return; // another preset, Your photo, or a photo of the user's own came first
-  presetStatus('');
-  const settings: Record<string, unknown> = { ...preset.settings };
-  for (const f of SHAPE_FIELDS.dome) {
-    if (!(f.key in settings)) continue;
-    if (f.kind === 'number') setBox(f.id, String(settings[f.key]));
-    else if (f.kind === 'choice') setChoice(f.id, String(settings[f.key]));
-  }
+  // Another preset, Your photo, a photo of the user's own, a project or another shape came first.
+  if (presets.loading !== preset) return;
+  const settings = settingsOnArrival(presets);
+  setPresets(pictureArrived(presets, saturationReads(), mapSettingsRead()));
+  presetStatus(null);
+  setFields(preset.shape, settings);
   $<HTMLInputElement>('photo').value = '';
-  presetPhoto = new File([bytes], preset.file, { type: 'image/png' });
+  const presetPhoto = new File([bytes], preset.photo, { type: 'image/png' });
   usePhoto(presetPhoto, preset.id);
   showShape();
   updateEnds();
 }
 
-/** DM-81: a photo of the user's own, or a project's, ends the preset. */
-function endPreset(): void {
-  presetTurn++;
-  presetPhoto = null;
-  presetChoice().value = 'photo';
+/**
+ * DM-81, MP-04: a photo of the user's own, or a project's, ends the preset,
+ * whatever its shape, and takes the place of the photo it loaded. `ended` is
+ * the state where that photo stays (MP-02).
+ */
+function endPreset(ended: PresetState = NO_PRESET): void {
+  setPresets(ended);
   showPreset();
-  presetStatus('');
+  presetStatus(null);
 }
 
 // ---- PJ-10 to PJ-19: project files.
@@ -2042,14 +2053,13 @@ async function openProject(file: File): Promise<void> {
 
 /** PJ-11, PJ-15: puts the project's shape, settings, profiles, lighting, format and photo in place of the current job's. */
 function applyProject(project: Project): string[] {
-  const placed = placeProfiles(project, profiles, colourProfiles, slotChoices);
-  profiles = placed.profiles;
-  saveProfiles(store, profiles);
-  colourProfiles = placed.colourProfiles;
-  saveColourProfiles(store, colourProfiles);
-  slotChoices = placed.slots;
-  saveSlotChoices(store, slotChoices);
+  // DM-81, MP-04: its photo is loaded like any other, so it ends the preset. MP-10, MP-11: first, so that what a preset
+  // set goes back before the project's own settings come, and a color panel project's Saturation stands, and a dome
+  // project's photo kind and angles.
+  endPreset();
+  const added = filaments.place(project);
   fillSlots();
+  colourStatus('');
   setChoice('shape', project.shape);
   for (const f of SHAPE_FIELDS[project.shape]) {
     const v = project.settings[f.key];
@@ -2071,7 +2081,7 @@ function applyProject(project: Project): string[] {
     else if (f.kind === 'switch') $<HTMLInputElement>(f.id).checked = v === true;
   }
   const t = project.tone;
-  applyToneFields({ tMin: String(t.tMin), tMax: String(t.tMax), brightness: String(t.brightness), contrast: String(t.contrast), gamma: String(t.gamma), polarity: t.polarity, curve: t.curve, profile: placed.white });
+  applyToneFields({ tMin: String(t.tMin), tMax: String(t.tMax), brightness: String(t.brightness), contrast: String(t.contrast), gamma: String(t.gamma), polarity: t.polarity, curve: t.curve, profile: filaments.used });
   toneChanged();
   const l = project.lighting;
   $<HTMLInputElement>('pv-lamp').checked = l.lampInPlace;
@@ -2092,7 +2102,6 @@ function applyProject(project: Project): string[] {
   for (const id of ['pv-shade', 'pv-level', 'pv-z', 'pv-lamp-temp']) setFieldMessages(id, []);
   setChoice('format', project.format);
   $<HTMLInputElement>('photo').value = '';
-  endPreset(); // DM-81: the project's photo is loaded like any other
   usePhoto(new File([project.photo.bytes as Uint8Array<ArrayBuffer>], project.photo.file, { type: photoType(project.photo.bytes) === 'png' ? 'image/png' : 'image/jpeg' }));
   followTMax();
   showShape();
@@ -2101,7 +2110,7 @@ function applyProject(project: Project): string[] {
   showTrio();
   showFileSize();
   recolour();
-  return placed.added;
+  return added;
 }
 
 /** UI-05: each side panel folds to a narrow strip and back; the page remembers which are folded. */
@@ -2143,8 +2152,9 @@ function main(): void {
     endPreset(); // DM-81
     usePhoto(file);
   });
-  // DM-80, DM-81: the dome's Preset choice loads or clears the photo; it changes no setting of its own.
+  // DM-80, DM-81, MP-01: a Preset choice loads or clears the photo; it changes no setting of its own.
   presetChoice().addEventListener('change', () => void presetChosen());
+  for (const kind of ['nightlight', 'colour'] as const) for (const r of radios(PRESET_IDS[kind])) r.addEventListener('change', () => void presetChosen(kind));
   // PJ-10, PJ-11: Save project under Export, Open project at the top of Inputs.
   $('project-save').addEventListener('click', () => void saveProject());
   $('project-open').addEventListener('click', () => $<HTMLInputElement>('project-file').click());
@@ -2170,29 +2180,22 @@ function main(): void {
   // Choices and switches that change the mesh.
   for (const el of document.querySelectorAll<HTMLInputElement>('#inputs-body input[type=radio], #inputs-body input[type=checkbox]')) {
     if (el.name === 'cal-kind') continue; // which strip is read changes no model
+    if (el.name === PRESET_IDS.nightlight || el.name === PRESET_IDS.colour) continue; // a preset changes the photo, above
     el.addEventListener('input', () => {
       if (toneSection.contains(el)) toneChanged();
+      if (el.name === 'shape') shapeChosen(); // MP-05
       showShape();
       updateEnds();
       geometryChanged('choice');
     });
   }
   $('tone-profile').addEventListener('input', () => {
-    toneChanged();
-    geometryChanged('choice');
+    const value = $<HTMLSelectElement>('tone-profile').value;
+    changeFilaments(() => filaments.use(value === GENERIC_OPTION ? null : value.slice(savedOption('').length)));
   });
   // A border box left empty shows t_max again once the user leaves it.
   for (const id of BORDER_FIELDS) $(id).addEventListener('change', followTMax);
   $('tone-reset').addEventListener('click', resetTone);
-  $('profile-delete').addEventListener('click', deleteProfile);
-  $('profile-save-file').addEventListener('click', () => void saveProfileFile());
-  $('profile-load-file').addEventListener('click', () => $<HTMLInputElement>('profile-file').click());
-  $('profile-file').addEventListener('change', () => {
-    const input = $<HTMLInputElement>('profile-file');
-    const file = input.files?.[0];
-    input.value = ''; // the same file can be chosen again
-    if (file) void loadProfileFile(file);
-  });
   // The Colour filaments section (CO-74).
   fillSlots();
   showTrio();
@@ -2202,35 +2205,49 @@ function main(): void {
     $(`cf-pick${k + 1}`).addEventListener('change', () => pickChanged(k, true));
     $(`cf-keep${k + 1}`).addEventListener('click', () => keepPicked(k));
   }
-  $('cf-delete').addEventListener('click', deleteColour);
-  $('cf-save-file').addEventListener('click', () => void saveColourFile());
-  $('cf-load-file').addEventListener('click', () => $<HTMLInputElement>('cf-file').click());
-  $('cf-file').addEventListener('change', () => {
-    const input = $<HTMLInputElement>('cf-file');
-    const file = input.files?.[0];
-    input.value = '';
-    if (file) void loadProfileFile(file, colourStatus);
-  });
   initWhiteWindow(store);
   initCalibration({
     range: () => ({ tMin: num('t-min'), tMax: num('t-max') }),
-    save: addAndChoose,
-    saveColour: (profile) => {
-      const name = addColour(profile);
-      showTrio();
-      return name;
-    },
+    save: (profile) => changeFilaments(() => saveMeasured(filaments, profile)), // LB-14, LB-15: with its photo
+    saveColour: (profile) =>
+      changeFilaments(() => {
+        const name = filaments.add(profile);
+        return calibrationSaid('colour', name, filaments.colours.kept);
+      }),
     layerHeight: () => num('cp-layer-height'),
+    show: (open) => showInMiddle('cal-view', open),
+    // LB-29: the profile that the photo is added to, found as SF-20 finds it; the photo added; the section's form.
+    nameOf: (target) => changeFilaments(() => filaments.named(target)),
+    addPhoto: (target, kept) => changeFilaments(() => filaments.addPhoto(target, kept)),
+    photoAdded,
+  });
+  // SF-01 to SF-16: the saved filament profiles, in the middle of the page too.
+  initSavedFilaments(filaments, {
+    change: changeFilaments,
+    range: () => ({ tMin: $<HTMLInputElement>('t-min').value, tMax: $<HTMLInputElement>('t-max').value }),
+    linear: () => shape() !== 'colour' && choice('tone-curve') === 'linear', // the color panel has no tone curve (CO-12)
     show: (open) => {
-      $('cal-view').hidden = !open;
+      if (open) showChecksBox(false); // SF-02
+      showInMiddle('saved-view', open);
     },
+    addPhoto: addPhotoTo, // LB-28
+  });
+  // SF-20: the lists are read again when the page comes back into view: from another tab, or from where the browser kept it
+  // whole (PS-03). Two windows side by side are both in view all the while, so there the one that gets the focus reads them.
+  const readAgain = () => changeFilaments(() => filaments.readAgain());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') readAgain();
+  });
+  window.addEventListener('focus', readAgain);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) readAgain();
   });
   $('export').addEventListener('click', () => void startExport());
   $('guide').addEventListener('click', () => void saveGuide()); // PG-01
-  // DM-80: the page opens with Your photo and no photo, whatever the browser restored.
-  presetChoice().value = 'photo';
-  // WR-76: nor with the color panel, held back for now, should the browser have restored that choice.
+  // WR-76: the page does not open with the color panel, held back for now, should the browser have restored that choice.
   if (COLOR_HELD_BACK && choice('shape') === 'colour') setChoice('shape', 'cylinder');
+  // DM-80, MP-01: it opens with Your photo and no photo, whatever the browser restored.
+  presetChoice().value = 'photo';
   showPreset();
   showShape();
   // TB-01 to TB-09: each side panel shows its sections as tabs, opening at the ones chosen last time for this shape.
@@ -2269,6 +2286,7 @@ function main(): void {
     if (testHook === 'oom-view') view.testOutOfMemory = true; // PX-05
     view.onContextRestored = () => requestPreview();
     view.onStopped = viewStopped; // GM-02
+    view.onResized = () => moveView(lastViewed); // VF-05
     if (testHook === 'no-new-context') view.testNoNewContext = true; // GT-04
   }
   $('dm-reset-position').addEventListener('click', resetPosition);

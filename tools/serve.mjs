@@ -15,9 +15,11 @@
 // In the working copy the site's pages (web/index.html, style.css, check.html,
 // gallery.html, 404.html, and about.html and licenses.html made from their
 // templates), the gallery's pictures (from web/gallery/, WR-83), its assets
-// (the dome's preset maps, from inputs/) and the parts kernel (in kernel/,
+// the presets' pictures, from inputs/), the filament library (library/index.json
+// made from library/, with its photos, LB-31) and the parts kernel (in kernel/,
 // from its installed package, SR-28) are served where the public site has
-// them, and only build/ is served besides. The pages are cross-origin isolated (COOP and COEP),
+// them, and only build/ is served besides. The main page and the About page offer color or hold it back as the
+// built code does (WR-85), so build first. The pages are cross-origin isolated (COOP and COEP),
 // which gives them the finest timer resolution the browser offers. Nothing is
 // cached.
 //
@@ -34,7 +36,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ASSETS, galleryPictures, KERNEL_FILES, PAGES, pagePolicy, pageText, SITE_HEADERS, WORKER_SCRIPTS, workerPolicy } from './site-files.mjs';
+import { ASSETS, galleryPictures, KERNEL_FILES, libraryFiles, PAGES, pagePolicy, pageText, SITE_HEADERS, WORKER_SCRIPTS, workerPolicy } from './site-files.mjs';
 
 export { pagePolicy, workerPolicy };
 
@@ -47,6 +49,7 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.wasm': 'application/wasm',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.md': 'text/plain; charset=utf-8',
   '.sha256': 'text/plain; charset=utf-8',
@@ -140,8 +143,15 @@ export function startServer({ root = ROOT, port = 8080, host = '127.0.0.1', site
     }
     if (relative === '') relative = 'index.html';
     if (PAGES.includes(relative)) {
-      const body = Buffer.from(pageText(root, relative), 'utf8');
-      res.writeHead(200, { ...headers, 'Content-Type': types[path.extname(relative)], 'Content-Length': body.length });
+      let status = 200, type = types[path.extname(relative)], page;
+      try {
+        page = pageText(root, relative);
+      } catch (error) {
+        // Such as a page asked for before the first build: the answer says what is missing, and the server goes on.
+        [status, type, page] = [500, types['.md'], `${error instanceof Error ? error.message : String(error)}\n`];
+      }
+      const body = Buffer.from(page, 'utf8');
+      res.writeHead(status, { ...headers, 'Content-Type': type, 'Content-Length': body.length });
       res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }
@@ -151,6 +161,26 @@ export function startServer({ root = ROOT, port = 8080, host = '127.0.0.1', site
     }
     if (Object.hasOwn(ASSETS, relative)) {
       sendFile(res, req, path.join(root, ASSETS[relative]));
+      return;
+    }
+    if (relative.startsWith('library/')) {
+      // LB-31: the library as the site has it, made again at each request from library/.
+      let library;
+      try {
+        library = libraryFiles(path.join(root, 'library'));
+      } catch (error) {
+        const body = Buffer.from(`${error instanceof Error ? error.message : String(error)}\n`, 'utf8');
+        res.writeHead(500, { ...headers, 'Content-Type': types['.md'], 'Content-Length': body.length });
+        res.end(req.method === 'HEAD' ? undefined : body);
+        return;
+      }
+      const body = library.get(relative);
+      if (!body) {
+        notFound(res, req);
+        return;
+      }
+      res.writeHead(200, { ...headers, 'Content-Type': types[path.extname(relative)], 'Content-Length': body.length });
+      res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }
     if (Object.hasOwn(KERNEL_FILES, relative)) {

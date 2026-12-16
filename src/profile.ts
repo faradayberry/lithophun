@@ -104,14 +104,59 @@ export function lightRatioText(ratio: number): string {
 // ---- Profile files (FC-42, FC-43).
 
 const round6 = (x: number) => Number(x.toFixed(6));
+const round2 = (x: number) => Number(x.toFixed(2));
 
-/** FC-43: the profile as UTF-8 JSON text, one point per line, each number with at most 6 decimals. */
-export function profileFileText(profile: StoredProfileSpec): string {
+/** LB-13, LB-16: the photo a white profile was measured from, and the strip's four corners in its pixels. */
+export interface ProfilePhoto {
+  /** A data:image/jpeg;base64, address; in a library entry (LB-31), the photo's file name. */
+  photo: string;
+  corners: [number, number][];
+}
+
+/** LB-25, LB-31: the library's key of a submission file or of a library entry. */
+export interface LibraryParts {
+  manufacturer: string;
+  materialType: string;
+  materialName: string;
+  printer: string;
+  temperatureC: number;
+  nozzleMm: number;
+  license: string;
+  /** LB-31: the date an entry was added to the library, YYYY-MM-DD. */
+  added?: string;
+}
+
+/**
+ * FC-43: the profile as UTF-8 JSON text, one point per line, each number with at most 6 decimals. LB-16: with a
+ * photo, "photo" and "corners" follow the points, each on one line; LB-25, LB-31: then "library", on one line.
+ */
+export function profileFileText(profile: StoredProfileSpec, photo?: ProfilePhoto & { library?: LibraryParts }): string {
   const lines = ['{', '  "lithophunProfile": 1,', `  "name": ${JSON.stringify(profile.name)},`];
   if (profile.measured) lines.push(`  "measured": ${JSON.stringify(profile.measured)},`);
   lines.push('  "points": [');
   profile.points.forEach(([t, T], k) => lines.push(`    [${round6(t)}, ${round6(T)}]${k < profile.points.length - 1 ? ',' : ''}`));
-  lines.push('  ]', '}', '');
+  if (!photo) {
+    lines.push('  ]', '}', '');
+    return lines.join('\n');
+  }
+  lines.push('  ],', `  "photo": ${JSON.stringify(photo.photo)},`);
+  const corners = `  "corners": [${photo.corners.map(([x, y]) => `[${round2(x)}, ${round2(y)}]`).join(', ')}]`;
+  if (!photo.library) {
+    lines.push(corners, '}', '');
+    return lines.join('\n');
+  }
+  const l = photo.library;
+  const library: [string, string | number][] = [
+    ['manufacturer', l.manufacturer],
+    ['materialType', l.materialType],
+    ['materialName', l.materialName],
+    ['printer', l.printer],
+    ['temperatureC', l.temperatureC],
+    ['nozzleMm', l.nozzleMm],
+    ['license', l.license],
+    ...(l.added === undefined ? [] : [['added', l.added] as [string, string]]),
+  ];
+  lines.push(`${corners},`, `  "library": {${library.map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')}}`, '}', '');
   return lines.join('\n');
 }
 
@@ -120,12 +165,20 @@ export function profileFileText(profile: StoredProfileSpec): string {
  * a Lithophun profile, has fewer than two points, or breaks I-13 or I-15.
  */
 export function parseProfileFile(text: string): StoredProfileSpec {
-  let data: unknown;
+  return profileOfFile(profileJson(text));
+}
+
+/** FC-43: a profile file's text as JSON, a byte order mark at its start left out; refuses text that is not JSON. */
+export function profileJson(text: string): unknown {
   try {
-    data = JSON.parse(text.replace(/^﻿/, ''));
+    return JSON.parse(text.replace(/^﻿/, ''));
   } catch {
     throw new Refusal('FC-43', 'the file is not JSON, so it is not a Lithophun profile file');
   }
+}
+
+/** FC-43: the profile in a profile file's JSON, once parsed; refuses as parseProfileFile does. */
+export function profileOfFile(data: unknown): StoredProfileSpec {
   const file = data as { lithophunProfile?: unknown; name?: unknown; measured?: unknown; points?: unknown };
   if (typeof data !== 'object' || data === null || Array.isArray(data) || file.lithophunProfile !== 1) {
     throw new Refusal('FC-43', 'the file is not a Lithophun profile file: it has no "lithophunProfile": 1');

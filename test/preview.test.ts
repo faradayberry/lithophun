@@ -31,7 +31,7 @@ function grey(width = 300, height = 300): Rgba8 {
 const light = (over: Partial<Lighting> = {}): Lighting => ({ ...LIGHTING_DEFAULTS, ...over });
 const at = (d: PreviewData, v: number) => [d.positions[3 * v], d.positions[3 * v + 1], d.positions[3 * v + 2]];
 /** PM-01: where the drawing puts the relief grid's vertex v on the smooth face. */
-const onSmooth = (d: PreviewData, v: number) => smoothPoint(d.smooth!, v % d.smooth!.cols, Math.floor(v / d.smooth!.cols));
+const onSmooth = (d: PreviewData, v: number) => smoothPoint(d.smooth!, v % d.smooth!.cols, Math.floor(v / d.smooth!.cols), d.positions);
 
 /**
  * The relief grid's photo-wall vertex nearest the point: on the relief face as built, or on the smooth face, which
@@ -65,7 +65,8 @@ test('LA-01: nightlight shade: S is 1 nearest the lamp and (d_min / d)² · cos 
   for (const [x, z] of [[wb, b], [W - wb, b], [wb, H - wb], [W - wb, H - wb]]) {
     const v = nearestWall(d, x, D, z, true);
     const [px, py, pz] = onSmooth(d, v);
-    assert.ok(Math.hypot(px - x, pz - z) < 1e-6, 'the corner is a sample');
+    // Each row runs from side to side of the panel's round corners (NL-32), so its samples lie up to half a cell off.
+    assert.ok(Math.hypot(px - x, pz - z) <= d.pitch / 2, 'the corner is nearly a sample');
     const dist = Math.hypot(lamp[0] - px, lamp[1] - py, lamp[2] - pz);
     const expected = (dMin / dist) ** 2 * ((lamp[1] - py) / dist);
     assert.ok(Math.abs(S[v] - expected) <= 0.01 * expected, `corner (${x}, ${z}): S ${S[v]} vs ${expected}`);

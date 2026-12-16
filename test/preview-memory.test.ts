@@ -50,9 +50,10 @@ function smoothAt6c5ad6a(shape: string, image: Rgba8, pitch: number): { cols: nu
   }
   if (shape === 'nightlight') {
     const n = nightlightSamples(image, { pitch });
-    const { nU, nV, depth: D } = n.panel;
+    const { nU, nV, depth: D, insets } = n.panel;
     const W = n.settings.width, H = n.settings.height;
-    return { cols: nU + 1, rows: nV + 1, wrap: false, at: (i, j) => [(i * W) / nU, D, H - (j * H) / nV] };
+    // As 6c5ad6a's, but for the round corners, where each row runs from side to side of the outline (NL-32, NL-36).
+    return { cols: nU + 1, rows: nV + 1, wrap: false, at: (i, j) => [insets[j] + (i * (W - 2 * insets[j])) / nU, D, H - (j * H) / nV] };
   }
   if (shape === 'dome') {
     const ds = domeSamples(image, { pitch });
@@ -103,7 +104,7 @@ test('PX-01: each shape at its defaults, Print pitch off and on: the smooth face
       let far = 0;
       for (let j = 0; j < f.rows; j++) {
         for (let i = 0; i < f.cols; i++) {
-          const p = smoothPoint(f, i, j), q = old.at(i, j);
+          const p = smoothPoint(f, i, j, d.positions), q = old.at(i, j);
           far = Math.max(far, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
         }
       }
@@ -153,7 +154,7 @@ test('PX-02: a 2:1 photo twice round, 100 mm tall, at 0.1 mm with Print pitch on
       const p = halfTurned([d.positions[3 * v], d.positions[3 * v + 1], d.positions[3 * v + 2]]);
       const q = point(o, j, c.radius + (inside ? -1 : 1) * c.thickness[j * c.nU + o]);
       far = Math.max(far, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
-      const s = halfTurned(smoothPoint(f, i, j)), r = point(o, j, c.radius);
+      const s = halfTurned(smoothPoint(f, i, j, d.positions)), r = point(o, j, c.radius);
       farSmooth = Math.max(farSmooth, Math.hypot(s[0] - r[0], s[1] - r[1], s[2] - r[2]));
     }
   }
@@ -185,7 +186,7 @@ test('PX-02 at 0.5 mm: the half wall and its turned copy draw what the whole wal
       for (let t = from; t < to; t += 3) {
         const corners = [0, 1, 2].map((q) => {
           const v = d.indices[t + q];
-          let p: V3 = onFace ? smoothPoint(onFace, v % onFace.cols, Math.floor(v / onFace.cols)) : [d.positions[3 * v], d.positions[3 * v + 1], d.positions[3 * v + 2]];
+          let p: V3 = onFace ? smoothPoint(onFace, v % onFace.cols, Math.floor(v / onFace.cols), d.positions) : [d.positions[3 * v], d.positions[3 * v + 1], d.positions[3 * v + 2]];
           if (turn) p = halfTurned(p);
           return [...p.map((x) => (Math.round(x * 1e4) / 1e4).toFixed(4)), colours[3 * v], colours[3 * v + 1], colours[3 * v + 2]].join(',');
         });
@@ -273,6 +274,7 @@ function standInContext() {
     bufferSubData: (_t: number, _o: number, data: ArrayBufferView) => log.push(`colours ${data.byteLength}`),
     getUniformLocation: (_p: unknown, name: string) => name,
     uniform1i: (at: string, v: number) => log.push(`${at} ${v}`),
+    uniform1f: (at: string, v: number) => log.push(`${at} ${v}`),
     uniform2f: (at: string, a: number, b: number) => log.push(`${at} ${a} ${b}`),
     uniform4f: (at: string, ...v: number[]) => log.push(`${at} ${v.join(' ')}`),
     matrices: [] as Float32Array[],
@@ -328,14 +330,24 @@ test('PM-01, PM-02, as the view draws them: the relief grid again on the smooth 
     v.setMesh(other, colourSets(other, light(), null));
     v.render();
     assert.ok(s.log.includes(`uFace ${kind}`) && !s.log.includes('uMvp 1'), shape);
+    // DM-106: a dome without the pointed pole draws no cone: uCone lies past every polar angle.
+    if (shape === 'dome') assert.ok(s.log.includes('uCone 10'), shape);
   }
+  // With the pointed pole, the smooth face's cone starts at θ_p.
+  const pointedDome = previewFor('dome', image, { pitch: 2.5, pointedPole: true, pointAngle: 60 }, COARSE_DIVISIONS);
+  const cone = standInContext();
+  const coneView = standInView(cone.gl);
+  coneView.setMesh(pointedDome, colourSets(pointedDome, light(), null));
+  coneView.render();
+  assert.equal(pointedDome.smooth!.cone, Math.PI / 2 + Math.PI / 3);
+  assert.ok(cone.log.includes(`uCone ${Math.PI / 2 + Math.PI / 3}`), 'the view gives the shader θ_p');
   // The shader works out the point (i, j) as smoothPoint does, for each kind of face.
   const source = await text('web/preview-gl.ts');
   assert.ok(source.includes('float u = uGrid.x + float(gl_VertexID % uCols) * uGrid.y;'));
   assert.ok(source.includes('float v = uGrid.z + float(gl_VertexID / uCols) * uGrid.w;'));
   assert.ok(source.includes('if (uFace == 1) p = vec3(uShape.x * sin(u), -uShape.x * cos(u), v);'));
-  assert.ok(source.includes('else if (uFace == 2) p = vec3(u, uShape.y, v);'));
-  assert.ok(source.includes('else p = uShape.x * vec3(sin(v) * sin(u), -sin(v) * cos(u), cos(v));'));
+  assert.ok(source.includes('else if (uFace == 2) p = vec3(aPos.x, uShape.y, aPos.z);'));
+  assert.ok(source.includes('else p = (v > uCone ? uShape.x / cos(v - uCone) : uShape.x) * vec3(sin(v) * sin(u), -sin(v) * cos(u), cos(v));'));
   // A lighting change sends each set's colours again; a new mesh frees the old one's buffers.
   log.length = 0;
   view.setColours(colourSets(d, light(), previewLight(d, light())));

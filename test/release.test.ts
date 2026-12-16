@@ -1,19 +1,20 @@
 // Public web release. WA-06, WA-07, WA-09, WA-10 and WA-12
 // run with the build's tests (WA-06 and WA-07 by their own commands,
 // tools/random-full.mjs and tools/build-site.mjs); WA-01 to WA-05, WA-08,
-// WA-11, WA-13, WA-14 and WA-18 need a browser and are run by hand. What those rest on that can be read from the
+// WA-11, WA-13, WA-14, WA-18 and WA-20 need a browser and are run by hand. What those rest on that can be read from the
 // site's files and the core is checked here: the site's files, its content
 // security policy, the size shown beside Export, the STL's normals, the device
 // limits, the device check's plan, resume and report, the About, Gallery and 404 pages,
-// and the Licences page. The dome's preset maps
-// (DM-82, DM-83, DM-89, DM-90) are among the site's
-// files, the only files the page fetches, and on the Licences page.
+// and the Licences page. The presets' pictures, the dome's maps
+// (DM-82, DM-83, DM-89, DM-90) and the Mona Lisa's two (MP-06), are among the
+// site's files, the only files the page fetches, and on the Licences page.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { resolve as resolvePath } from 'node:path';
 import { createHash } from 'node:crypto';
 import { inflateRawSync, inflateSync } from 'node:zlib';
 
@@ -24,6 +25,7 @@ import { buildStrip, STRIP_JOB } from '../src/strip.js';
 import { buildColourStrip, COLOUR_STRIP_JOB } from '../src/colour-strip.js';
 import { buildColourPanel, COLOUR_PANEL_DEFAULTS } from '../src/colour-panel.js';
 import { COLOR_HELD_BACK, colorPanelSoon, colorStripSoon } from '../src/held-back.js';
+import { LIBRARY_SERVER } from '../src/library-server.js';
 import { plain } from '../src/page-text.js';
 import { GENERIC_WHITE } from '../src/profile.js';
 import { projectBytes, SHAPE_FIELDS, type Project } from '../src/project.js';
@@ -38,6 +40,7 @@ import { KERNEL_MEMORY_MAX, KernelOutOfMemory, kernelOutOfMemory, kernelUrl } fr
 import { Refusal } from '../src/refusal.js';
 import { CHECK_KEY, checkPlan, checkReport, checkTargets, loadCheck, nextJob, resumeAfterReload, saveCheck, startState, trianglesAt } from '../src/device-check.js';
 import { BODY_PRESETS, bodyPreset } from '../src/dome-preset.js';
+import { PRESET_PICTURES } from '../src/picture-presets.js';
 import type { Mesh } from '../src/mesh.js';
 import type { Rgba8 } from '../src/png.js';
 
@@ -52,7 +55,9 @@ interface SiteFiles {
   ABOUT_ADDRESSES: AboutAddresses;
   aboutHtml(root: string, addresses?: AboutAddresses): string;
   licencesHtml(root: string): string;
-  pageText(root: string, name: string): string;
+  colorHeldBack(root: string): boolean;
+  libraryServer(root: string): string | null;
+  pageText(root: string, name: string, heldBack?: boolean, server?: boolean): string;
   galleryPictures(root: string): string[];
   reachableModules(root: string): string[];
   assembleSite(root: string, out: string): { name: string; bytes: number; sha256: string }[];
@@ -62,7 +67,7 @@ const root = '.';
 const text = async (path: string) => new TextDecoder().decode(await readFile(path));
 const P1_PHOTO = 'inputs/P1/P1-bad-cats-27970984816-cropped-2025.png';
 
-// ---- WR-10 to WR-13: a static site that sends nothing anywhere.
+// ---- WR-10 to WR-13: a static site that sends nothing anywhere, but a filament profile sent to the library (LB-65).
 
 test('WR-10, WR-71: the site is static files only, and two runs give identical files', async () => {
   const a = site.assembleSite(root, 'build/test-site-a');
@@ -71,26 +76,28 @@ test('WR-10, WR-71: the site is static files only, and two runs give identical f
   assert.equal(await text('build/test-site-a/files.sha256'), await text('build/test-site-b/files.sha256'));
   const names = a.map((f) => f.name);
   const pictures = site.galleryPictures(root);
-  for (const name of ['index.html', 'check.html', 'gallery.html', 'about.html', 'licenses.html', '404.html', 'style.css', 'moon.png', '_headers', 'build/web/main.js', 'build/web/worker.js', 'build/web/check.js', 'build/web/calibration.js', 'build/web/save.js', 'build/src/kernel.js', 'build/src/deflate.js', ...pictures, ...Object.keys(site.KERNEL_FILES)]) {
+  for (const name of ['index.html', 'check.html', 'gallery.html', 'about.html', 'licenses.html', '404.html', 'style.css', 'moon.png', '_headers', 'build/web/main.js', 'build/web/worker.js', 'build/web/check.js', 'build/web/calibration.js', 'build/web/save.js', 'build/src/kernel.js', 'build/src/deflate.js', 'library/index.json', ...pictures, ...Object.keys(site.KERNEL_FILES)]) {
     assert.ok(names.includes(name), `${name} is missing`);
   }
   for (const name of names) {
-    assert.ok(name === '_headers' || /\.(html|css|js|wasm|png|svg)$/.test(name), `${name}: only static files, and the host's _headers`);
-    // The only images: the preset maps, which are assets, and the pictures the gallery page shows (WR-82).
+    // LB-31: the library's index and its entries' photos are static files too.
+    assert.ok(name === '_headers' || /\.(html|css|js|wasm|png|svg)$/.test(name) || /^library\/(index\.json|[a-z0-9]+(-[a-z0-9]+)*\.jpg)$/.test(name), `${name}: only static files, and the host's _headers`);
+    // The only images: the presets' pictures, which are assets, and the pictures the gallery page shows (WR-82).
     if (name.endsWith('.png')) assert.ok(Object.hasOwn(site.ASSETS, name), `${name}: every PNG is an asset`);
     if (name.endsWith('.svg') || name.startsWith('gallery/')) assert.ok(pictures.includes(name), `${name}: every SVG is a picture of the gallery's, and gallery/ holds nothing else`);
     assert.ok(!name.startsWith('build/test/') && !name.startsWith('build/src/cli/') && !name.startsWith('tools/') && !name.startsWith('inputs/'), `${name} does not belong on the site`);
-    assert.ok(!name.includes('/') || /^(build\/(src|web)|kernel|gallery)\//.test(name), `${name}: only the page's modules, the kernel and the gallery's pictures sit below the top`);
+    assert.ok(!name.includes('/') || /^(build\/(src|web)|kernel|gallery|library)\//.test(name), `${name}: only the page's modules, the kernel, the gallery's pictures and the library sit below the top`);
   }
   // SR-28: the kernel's two files in kernel/, byte for byte the installed package's.
   assert.deepEqual(site.KERNEL_FILES, { 'kernel/manifold.js': 'node_modules/manifold-3d/manifold.js', 'kernel/manifold.wasm': 'node_modules/manifold-3d/manifold.wasm' });
   for (const [name, source] of Object.entries(site.KERNEL_FILES)) {
     assert.deepEqual(await readFile(`build/test-site-a/${name}`), await readFile(source), name);
   }
-  // DM-82, DM-89: each preset's map is a file of its own beside the page: its input, byte for byte.
-  assert.deepEqual(site.ASSETS, Object.fromEntries(BODY_PRESETS.map((p) => [p.file, `inputs/${p.input}/${p.file}`])));
-  assert.equal(Object.keys(site.ASSETS).length, 11);
-  for (const p of BODY_PRESETS) {
+  // DM-82, DM-89, MP-06: each preset's picture is a file of its own beside the page: its input, byte for byte. They are
+  // the dome's eleven maps and the Mona Lisa's two.
+  assert.deepEqual(site.ASSETS, Object.fromEntries(PRESET_PICTURES.map((p) => [p.file, `inputs/${p.input}/${p.file}`])));
+  assert.equal(Object.keys(site.ASSETS).length, 13);
+  for (const p of PRESET_PICTURES) {
     const shipped = a.find((f) => f.name === p.file);
     assert.ok(shipped, `${p.file} is missing`);
     assert.deepEqual({ bytes: shipped.bytes, sha256: shipped.sha256 }, { bytes: p.bytes, sha256: p.sha256 }, p.file);
@@ -119,23 +126,36 @@ test('WR-11, WR-12: every page carries the content security policy and loads not
   }
 });
 
-test('WR-11: the code the site ships sends nothing anywhere', async () => {
+test('WR-11, LB-65: the code the site ships sends nothing anywhere, but a submission file to the library\'s server part, on its own site', async () => {
   // The 3MF writer names its XML namespaces by URI; those are names, never loaded.
   const namespaces = /^https?:\/\/schemas\.(openxmlformats\.org|microsoft\.com)\//;
   for (const file of site.reachableModules(root)) {
     const code = await text(file);
-    // DM-82, DM-89: the one request the page makes of its own is for a preset's map, from beside the page, when the
-    // preset is first chosen: fetchPresetMap(file), called only with a preset's file.
+    // DM-82, DM-89, MP-06: the requests the page makes of its own: a preset's picture, from beside the page, when it is
+    // first needed: fetchPresetMap(file), called only with a preset's file; and LB-31, LB-34: the library's index and an
+    // entry's photo, from library/ on the same site, which carry nothing of the visitor's. LB-64: Send to the library,
+    // the one request that carries something of the visitor's, a submission file they chose to send, to the address
+    // that LIBRARY_SERVER gives, on the site the page came from; with none, as in the source release, it is never made.
     const fetches = [...code.matchAll(/\bfetch\s*\(([^)]*)\)/g)].map((m) => m[1].trim());
-    assert.deepEqual(fetches, file === 'build/web/main.js' ? ['file'] : [], `${file}: its fetch calls`);
+    const own: Record<string, string[]> = {
+      'build/web/main.js': ['file'],
+      'build/web/saved-filaments.js': ["'library/index.json', { cache: 'no-cache' }", '`library/${file}`', 'section.server, request'],
+    };
+    assert.deepEqual(fetches, own[file] ?? [], `${file}: its fetch calls`);
+    if (file === 'build/web/saved-filaments.js') {
+      assert.match(code, /const request = \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json' \}, body: sending\.text, cache: 'no-store', signal: stop\.signal \};/);
+      assert.deepEqual([...code.matchAll(/\bsendFile\(([^)]*)\)/g)].map((m) => m[1]), ['started.sending', 'sending'], 'sendFile: its one caller, Send to the library, and itself');
+    }
+    // LB-69: the address is set in one module, and named in no other script.
+    if (file !== 'build/src/library-server.js') assert.ok(!code.includes('/api/'), `${file} names the library's server part`);
     if (file === 'build/web/main.js') {
       assert.deepEqual([...code.matchAll(/\bfetchPresetMap\(([^)]*)\)/g)].map((m) => m[1]), ['file', 'preset.file'], 'fetchPresetMap: its one caller');
     }
     assert.ok(!/XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts/.test(code), `${file} uses a network call`);
     for (const m of code.matchAll(/https?:\/\/[^\s'"`)]+/g)) assert.match(m[0], namespaces, `${file} names ${m[0]}`);
   }
-  // Each map's name is a path relative to the page, on this site, and a file the site ships.
-  for (const p of BODY_PRESETS) {
+  // Each picture's name is a path relative to the page, on this site, and a file the site ships.
+  for (const p of PRESET_PICTURES) {
     assert.ok(!/^([a-z]+:|\/\/|\/)/i.test(p.file), `${p.file} is not relative to the page`);
     assert.ok(Object.hasOwn(site.ASSETS, p.file), p.file);
   }
@@ -149,7 +169,32 @@ test('WR-13: one line by the photo loader says that photos stay on the device', 
   const page = site.pageText(root, 'index.html');
   const at = (s: string) => page.indexOf(s);
   assert.ok(at('id="photo"') > 0 && at('id="privacy"') > at('id="photo"') && at('id="privacy"') < at('id="cylinder-settings"'));
-  assert.match(page, /<p id="privacy" class="hint">Your photos stay on this device: the page sends nothing anywhere.<\/p>/);
+  // LB-65: the same on both sites and in the source release.
+  for (const server of [true, false]) {
+    assert.match(site.pageText(root, 'index.html', undefined, server), /<p id="privacy" class="hint">Your photos stay on this device\. The page sends nothing anywhere, unless you send a filament profile to the library\.<\/p>/);
+  }
+});
+
+test('LB-01, LB-02, LB-69: one switch decides whether the page sends a profile to the library\'s server part: the main page\'s note follows the built module that its code reads', async () => {
+  // Set in one line of the source, and read from the module the site ships.
+  assert.equal((await text('src/library-server.ts')).match(/LIBRARY_SERVER: string \| null =/g)?.length, 1);
+  assert.equal(site.libraryServer(root), LIBRARY_SERVER);
+  assert.ok(site.reachableModules(root).includes('build/src/library-server.js'));
+  for (const name of site.PAGES) assert.equal(site.pageText(root, name), site.pageText(root, name, undefined, LIBRARY_SERVER !== null), name);
+  // Only the main page's note changes, in its last paragraph.
+  const lines = (server: boolean) => site.pageText(root, 'index.html', true, server).split('\n');
+  const [off, on] = [lines(false), lines(true)];
+  assert.deepEqual(on.filter((line, k) => line !== off[k]).map((line) => line.trim()), [
+    '<p>Submit to library, on the card of a profile you saved, builds the name from its six parts and sends the profile with its photo to the library. It asks for no address or name. If the profile has no photo yet, Submit to library first asks for that photo and checks it against the profile. Each profile is checked by hand before it is added.</p>',
+  ]);
+  assert.equal(on.length, off.length);
+  for (const name of site.PAGES) if (name !== 'index.html') assert.equal(site.pageText(root, name, true, true), site.pageText(root, name, true, false), name);
+  // A page that has lost the text stops the build.
+  const dir = 'build/test-server-on-lost';
+  await mkdir(`${dir}/web`, { recursive: true });
+  await writeFile(`${dir}/web/index.html`, (await text('web/index.html')).replace('puts the photo in the file you send', 'puts the photo in the file'));
+  assert.throws(() => site.pageText(dir, 'index.html', true, true), /web\/index\.html does not hold this exactly once/);
+  await rm(dir, { recursive: true, force: true });
 });
 
 // ---- WR-20, WR-21: saving, and the size beside Export.
@@ -595,6 +640,8 @@ test('WR-72, WA-08, DM-83, DM-90: the Licences page shows the project\'s licence
     'This product includes manifold-3d 3.2.1 (Apache License 2.0), with Clipper2 (Boost Software License 1.0) inside its WebAssembly.',
     // SR-41 v1.3: in American spelling (SR-46).
     'The preset maps under inputs/ are not covered by this project\'s license. Each map\'s credit and terms are in its SOURCE.txt and on the Licenses page.',
+    // LB-51: the library's line, at the end.
+    'The filament profiles and photos under library/ were given to the public domain (CC0 1.0) by those who sent them in.',
     '',
   ].join('\n'));
   assert.ok(!page.includes('<!-- KERNEL-') && !page.includes('<!-- PROJECT-'), 'every mark filled in');
@@ -683,7 +730,7 @@ test('WA-13, WR-73, WR-74: the foot reads Gallery, About, Device check, Licenses
   const section = about.slice(about.indexOf('<section id="about">'), about.indexOf('</section>'));
   assert.deepEqual([...section.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => m[1]), [
     'Lithophun turns a photo into a lithophane you can 3D print: a picture in the plastic that shows when light shines through it. It makes a cylinder lamp, a nightlight shade and a dome light, and saves each as a 3MF or STL file for your slicer, with a printing guide.',
-    'It is free and runs entirely in your browser. Your photos never leave your device.',
+    'It is free and runs entirely in your browser. Your photos never leave your device, unless you send a filament profile and the photo of its calibration strip to the Lithophun library.',
     'A color panel, printed in four filaments, is coming soon.',
     // WR-74: both addresses given on 11 December 2026, each ending its sentence in its link.
     'Lithophun is open source, under the Apache License 2.0. Its source code, with a Docker setup for running the site and its command-line tool on your own computer, is <a href="https://github.com/faradayberry/lithophun" rel="noreferrer" referrerpolicy="no-referrer">on GitHub</a>.',
@@ -736,7 +783,7 @@ test('WA-14, WR-76: on the page the color panel and the color strip stay in thei
   assert.equal(COLOR_HELD_BACK, true);
   const index = site.pageText(root, 'index.html');
   for (const [name, label] of [['shape', 'Color panel'], ['cal-kind', 'Color strip']] as const) {
-    const item = `<label class="soon"><input type="radio" name="${name}" value="colour" disabled aria-label="${label}, coming soon"><span>${label}</span><span class="soon-label" aria-hidden="true">Coming soon</span></label>`;
+    const item = `<label class="soon"><input type="radio" name="${name}" value="colour" disabled aria-label="${label}, coming soon" form="choices" autocomplete="off"><span>${label}</span><span class="soon-label" aria-hidden="true">Coming soon</span></label>`;
     assert.ok(index.includes(item), `${label}: disabled, so that no pointer, touch or key chooses it; named "${label}, coming soon"; "Coming soon" over it`);
   }
   // Grayed out, as a disabled choice is, with the label laid over its lower edge.
@@ -751,7 +798,7 @@ test('WA-14, WR-76: on the page the color panel and the color strip stay in thei
   // added, and a choice of either that the browser restored goes back to the cylinder or the white strip.
   const main = await text('web/main.ts');
   assert.ok(main.includes("if (COLOR_HELD_BACK && project.shape === 'colour') throw colorPanelSoon('WR-76');"));
-  assert.ok(main.includes("if (COLOR_HELD_BACK) throw colorPanelSoon('WR-76');"));
+  assert.ok((await text('src/saved-section.ts')).includes("if (this.heldBack && profile.kind === 'colour') throw colorPanelSoon('WR-76');"));
   assert.ok(main.includes("if (COLOR_HELD_BACK && choice('shape') === 'colour') setChoice('shape', 'cylinder');"));
   assert.ok((await text('web/calibration.ts')).includes('if (COLOR_HELD_BACK && colourChoice.checked)'));
   // As the page's project line says it: WR-76's sentence, and nothing changed.
@@ -812,8 +859,118 @@ test('WA-14, WR-77: the Node command refuses the color panel, a project saved wi
   await rm('build/test-wa14-colour.lthp', { force: true });
 });
 
+// ---- WR-85, WR-86, WA-19: the one switch for color, and what the two pages say and offer with color on.
+
+/** What a reader sees or hears of a page: its text, and the names and descriptions of its controls and pictures. */
+function readerText(html: string): string {
+  const body = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  return [body.replace(/<[^>]+>/g, ' '), ...[...body.matchAll(/\s(?:title|aria-label|alt|placeholder)="([^"]*)"/g)].map((m) => m[1])].join('\n');
+}
+
+test('WA-19, WR-85: one switch decides color: the main page and the About page follow the built module that their code reads, from the local server too, which says so when it has not been built', async () => {
+  // Set in one line of the source, and read from the module the site ships.
+  assert.equal((await text('src/held-back.ts')).match(/COLOR_HELD_BACK =/g)?.length, 1);
+  assert.equal(site.colorHeldBack(root), COLOR_HELD_BACK);
+  assert.ok(site.reachableModules(root).includes('build/src/held-back.js'));
+  for (const name of site.PAGES) assert.equal(site.pageText(root, name), site.pageText(root, name, COLOR_HELD_BACK), name);
+  // Held back, and with no server part to send a profile to (LB-69), the main page is web/index.html as it is, and the
+  // About page web/about.html with its two addresses.
+  assert.equal(site.pageText(root, 'index.html', true, false), await text('web/index.html'));
+  assert.equal(site.pageText(root, 'about.html', true), site.aboutHtml(root));
+  // Every other page is the same either way.
+  for (const name of site.PAGES) if (!['index.html', 'about.html'].includes(name)) assert.equal(site.pageText(root, name, false), site.pageText(root, name, true), name);
+
+  const serve = (await import(new URL('../../tools/serve.mjs', import.meta.url).href)) as {
+    startServer(options: { root: string; port: number; host: string; quiet: boolean }): Served;
+  };
+  const dir = 'build/test-color-switch';
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(`${dir}/web`, { recursive: true });
+  await mkdir(`${dir}/build/src`, { recursive: true });
+  for (const name of ['index.html', 'about.html']) await writeFile(`${dir}/web/${name}`, await text(`web/${name}`));
+  const server = serve.startServer({ root: resolvePath(dir), port: 0, host: '127.0.0.1', quiet: true });
+  await new Promise<void>((resolve) => (server.listening ? resolve() : server.once('listening', resolve)));
+  const get = async (path: string) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
+    return { status: response.status, type: response.headers.get('content-type'), body: await response.text() };
+  };
+  try {
+    // Before a build there is no switch to read: neither page guesses, and the server goes on.
+    assert.throws(() => site.pageText(dir, 'index.html'), /module build\/src\/held-back\.js is missing; build first/);
+    for (const path of ['/', '/about.html']) assert.deepEqual(await get(path), { status: 500, type: 'text/plain; charset=utf-8', body: 'module build/src/held-back.js is missing; build first\n' }, path);
+    const built = await text('build/src/held-back.js');
+    // LB-01: the main page's note follows the other switch, the library's server part, as built.
+    await writeFile(`${dir}/build/src/library-server.js`, await text('build/src/library-server.js'));
+    for (const heldBack of [false, true]) {
+      await writeFile(`${dir}/build/src/held-back.js`, built.replace(/^export const COLOR_HELD_BACK = .*$/m, `export const COLOR_HELD_BACK = ${heldBack};`));
+      assert.equal(site.colorHeldBack(dir), heldBack);
+      for (const [path, name] of [['/', 'index.html'], ['/index.html', 'index.html'], ['/about.html', 'about.html']]) {
+        assert.deepEqual(await get(path), { status: 200, type: 'text/html; charset=utf-8', body: site.pageText(root, name, heldBack) }, `${path}, held back: ${heldBack}`);
+      }
+    }
+    // Anything but a plain true or false is refused, rather than taken for either.
+    await writeFile(`${dir}/build/src/held-back.js`, built.replace(/^export const COLOR_HELD_BACK = .*$/m, 'export const COLOR_HELD_BACK = maybe;'));
+    assert.throws(() => site.colorHeldBack(dir), /does not set COLOR_HELD_BACK to true or false/);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('WA-19, WR-86: with color on, the main page offers the color panel and the color strip as every other choice, with the strip\'s hint under it, and the About page names the color panel; "coming soon" is nowhere in either, and the rest of both stays as it was', async () => {
+  /** The lines of a page that are only there with color held back, and only with color on. */
+  const lines = (name: string) => {
+    const [off, on] = [true, false].map((heldBack) => site.pageText(root, name, heldBack).split('\n').map((line) => line.trim()));
+    return { off: off.filter((line) => !on.includes(line)), on: on.filter((line) => !off.includes(line)), length: on.length - off.length };
+  };
+  const hint = 'A color strip, for one of the color panel\'s filaments, is read channel by channel and saved among the color filaments\' profiles. Its steps are layers of the color panel\'s layer height.</div>';
+  const soon = (name: string, label: string) => `<label class="soon"><input type="radio" name="${name}" value="colour" disabled aria-label="${label}, coming soon" form="choices" autocomplete="off"><span>${label}</span><span class="soon-label" aria-hidden="true">Coming soon</span></label>`;
+  assert.deepEqual(lines('index.html'), {
+    off: [
+      '<span class="muted">One photo, single color. Settings not shown keep their defaults.</span>',
+      '<!-- WR-76: held back for now: it cannot be chosen, and shows "Coming soon" over it. -->',
+      soon('shape', 'Color panel'),
+      '<!-- WR-76: held back for now with the color panel: it cannot be chosen, and shows "Coming soon" over it. -->',
+      soon('cal-kind', 'Color strip'),
+      '<!-- WR-76: this hint speaks only of the color strip, so it stays hidden while the strip is held back. -->',
+      `<div id="cal-colour-hint" class="hint" hidden>${hint}`,
+    ],
+    on: [
+      '<span class="muted">One photo. Settings not shown keep their defaults.</span>',
+      '<label><input type="radio" name="shape" value="colour" form="choices" autocomplete="off"><span>Color panel</span></label>',
+      '<label><input type="radio" name="cal-kind" value="colour" form="choices" autocomplete="off"><span>Color strip</span></label>',
+      `<div id="cal-colour-hint" class="hint">${hint}`,
+    ],
+    length: -3, // the three comments
+  });
+  const makes = (what: string) => `<p>Lithophun turns a photo into a lithophane you can 3D print: a picture in the plastic that shows when light shines through it. It makes ${what}, and saves each as a 3MF or STL file for your slicer, with a printing guide.</p>`;
+  assert.deepEqual(lines('about.html'), {
+    off: [makes('a cylinder lamp, a nightlight shade and a dome light'), '<p>A color panel, printed in four filaments, is coming soon.</p>'],
+    on: [makes('a cylinder lamp, a nightlight shade, a dome light and a color panel printed in four filaments')],
+    length: -1,
+  });
+  // Each choice is written as the others in its row are, so that a pointer, a touch or the keyboard reaches it alike.
+  const main = site.pageText(root, 'index.html', false);
+  for (const [name, choices] of [['shape', ['Cylinder', 'Nightlight shade', 'Dome light', 'Color panel']], ['cal-kind', ['White strip', 'Color strip']]] as const) {
+    const row = [...main.matchAll(new RegExp(`^ *(<label.*<input type="radio" name="${name}".*)$`, 'gm'))].map((m) => m[1]);
+    assert.deepEqual(row.map((label) => /^<label><input type="radio" name="[\w-]+" value="\w+"(?: checked)? form="choices" autocomplete="off"><span>([^<]+)<\/span><\/label>$/.exec(label)?.[1]), [...choices], name);
+  }
+  assert.match(main, /<span>Color strip<\/span><\/label>\n *<\/div>\n *<div id="cal-colour-hint" class="hint">/, 'the hint is under the choice');
+  for (const name of ['index.html', 'about.html']) {
+    assert.ok(/coming soon/i.test(readerText(site.pageText(root, name, true))), `${name}: held back, it says so`);
+    assert.ok(!/coming soon/i.test(readerText(site.pageText(root, name, false))), `${name}: with color on, it does not`);
+  }
+  // A page that has lost one of the texts stops the build, rather than say one thing here and another there.
+  const dir = 'build/test-color-on-lost';
+  await mkdir(`${dir}/web`, { recursive: true });
+  for (const [name, from, to] of [['index.html', 'One photo, single color.', 'One photo in one color.'], ['about.html', ' is coming soon.', ' comes soon.']] as const) {
+    await writeFile(`${dir}/web/${name}`, (await text(`web/${name}`)).replace(from, to));
+    assert.throws(() => site.pageText(dir, name, false), new RegExp(`web/${name.replace('.', '\\.')} does not hold this exactly once`), name);
+  }
+});
+
 test('SR-03: each published SOURCE.txt starts at its File: line, and P1 has one with its bytes, hash, source page, author, licence and making', async () => {
-  for (const input of ['P1', 'P4', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10']) {
+  for (const input of ['P1', 'P4', 'P5', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10']) {
     const source = await text(`inputs/${input}/SOURCE.txt`);
     assert.match(source, /^File: /m, `${input}: a File: line`);
   }
@@ -1124,22 +1281,25 @@ const GALLERY: [string, string][] = [
   ['gallery/dome-on.svg', 'Dome light, light on'],
 ];
 
-test('WA-18, WR-81: the top bar ends in a plain text link, Gallery, at its right end, in the bar\'s text size and the link color', async () => {
-  // After the title and the line of text beside it: a link with no class, picture or script of its own.
-  const index = site.pageText(root, 'index.html');
+test('WA-18, WR-81, SF-01: the top bar ends in a plain text link, Gallery, at its right end, in the bar\'s text size and the link color, and just before it the button of the saved profiles, which looks like it', async () => {
+  // After the title and the line of text beside it: the button, then a link with no class, picture or script of its own.
+  const index = site.pageText(root, 'index.html').replace(/^ *<!--.*-->\n/gm, '');
   assert.equal(index.slice(index.indexOf('<header class="topbar">'), index.indexOf('</header>')), [
     '<header class="topbar">',
     '  <h1>Lithophun</h1>',
     '  <span class="muted">One photo, single color. Settings not shown keep their defaults.</span>',
-    '  <a href="gallery.html">Gallery</a>',
+    '  <div class="links"><button id="saved-open-top" type="button" class="link" autocomplete="off">Saved filament profiles</button><a href="gallery.html">Gallery</a></div>',
     '',
   ].join('\n'));
-  // The bar is a row that wraps. The link takes all the space left before it, so that it ends whichever line it is on.
-  // Nothing else is said of it: its size is the bar's text's, and its color every link's.
+  // The bar is a row that wraps. The two take all the space left before them, so that they end whichever line they are
+  // on, together. Nothing else is said of the link: its size is the bar's text's, and its color every link's. The button
+  // has the same, and the line under it (SF-01).
   const css = await text('web/style.css');
   assert.match(css, /^\.topbar \{ display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap;/m);
-  assert.deepEqual([...css.matchAll(/^([^{}/]*\.topbar[^{}]*)\{([^}]*)\}/gm)].map((m) => m[1].trim()), ['.topbar', '.topbar h1', '.topbar a']);
-  assert.match(css, /^\.topbar a \{ margin-left: auto; \}$/m);
+  assert.deepEqual([...css.matchAll(/^([^{}/]*\.topbar[^{}]*)\{([^}]*)\}/gm)].map((m) => m[1].trim()), ['.topbar', '.topbar h1', '.topbar .links']);
+  assert.match(css, /^\.topbar \.links \{ display: flex; align-items: baseline; gap: 16px; margin-left: auto; white-space: nowrap; \}$/m);
+  assert.match(css, /^button\.link \{ padding: 0; border: 0; border-radius: 0; background: none; color: var\(--accent\); text-decoration: underline; \}$/m);
+  assert.match(css, /^button \{ font: inherit;/m);
   assert.match(css, /^a \{ color: var\(--accent\); \}$/m);
   assert.ok(!/font-size/.test(/^\.topbar \{([^}]*)\}/m.exec(css)![1]), 'the bar\'s text is the page\'s');
 });
@@ -1280,4 +1440,14 @@ test('SR-28: in a browser the kernel loads from the site\'s kernel/; in Node fro
   assert.equal(kernelUrl('https://example.org/build/src/kernel.js', false).href, 'https://example.org/kernel/manifold.js');
   assert.equal(kernelUrl('https://example.org/build/src/kernel.js', true).href, 'https://example.org/node_modules/manifold-3d/manifold.js');
   assert.match(kernelUrl().href, /\/node_modules\/manifold-3d\/manifold\.js$/, 'here, in Node');
+});
+
+test('SR-07: the package is lithophun 1.1.0, Apache-2.0, private, with a one-line description; its lock\'s root says the same, so that an offline install still matches', async () => {
+  const pkg = JSON.parse(new TextDecoder().decode(await readFile('package.json')));
+  assert.deepEqual([pkg.name, pkg.version, pkg.license, pkg.private], ['lithophun', '1.1.0', 'Apache-2.0', true]);
+  assert.ok(typeof pkg.description === 'string' && pkg.description.length > 20 && !pkg.description.includes('\n'), pkg.description);
+  const lock = JSON.parse(new TextDecoder().decode(await readFile('package-lock.json')));
+  const root = lock.packages[''];
+  assert.deepEqual([lock.name, lock.version, root.name, root.version, root.license], [pkg.name, pkg.version, pkg.name, pkg.version, pkg.license]);
+  assert.deepEqual([root.dependencies, root.devDependencies], [pkg.dependencies, pkg.devDependencies]);
 });

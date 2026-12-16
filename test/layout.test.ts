@@ -52,7 +52,7 @@ function defaultValue(id: string): number {
 
 /** The value attribute of the page's number box with this id. */
 function boxDefault(id: string): string | null {
-  const m = new RegExp(`<input id="${id}" type="text" inputmode="(?:decimal|numeric)" value="([^"]*)">`).exec(html);
+  const m = new RegExp(`<input id="${id}" type="text" inputmode="(?:decimal|numeric)" value="([^"]*)" autocomplete="off">`).exec(html);
   return m ? m[1] : null;
 }
 
@@ -145,7 +145,7 @@ test('UA-03: every numeric setting of every shape, of Tone and of Lighting has a
   const groups = new Set(NUMERIC_SETTINGS.map((s) => s.group));
   assert.deepEqual([...groups].sort(), ['colour', 'cylinder', 'dome', 'lighting', 'nightlight', 'tone']);
   for (const s of NUMERIC_SETTINGS) {
-    const box = new RegExp(`<input id="${s.id}" type="text" inputmode="(?:decimal|numeric)" value="[^"]*"><span class="unit">([^<]*)</span>`).exec(html);
+    const box = new RegExp(`<input id="${s.id}" type="text" inputmode="(?:decimal|numeric)" value="[^"]*" autocomplete="off"><span class="unit">([^<]*)</span>`).exec(html);
     assert.ok(box, `${s.id}: number box`);
     assert.equal(box[1], s.unit, `${s.id}: unit`);
     assert.equal((html.match(new RegExp(`id="${s.id}-slider" type="range"`, 'g')) ?? []).length, 1, `${s.id}: one slider`);
@@ -153,7 +153,7 @@ test('UA-03: every numeric setting of every shape, of Tone and of Lighting has a
     assert.match(html, new RegExp(`<label for="${s.id}-slider">[^<]+</label>`), `${s.id}: label`);
   }
   // No slider without a setting behind it.
-  for (const m of html.matchAll(/<input id="([^"]+)-slider" type="range">/g)) assert.ok(NUMERIC_SETTINGS.some((s) => s.id === m[1]), `stray slider ${m[1]}`);
+  for (const m of html.matchAll(/<input id="([^"]+)-slider" type="range" autocomplete="off">/g)) assert.ok(NUMERIC_SETTINGS.some((s) => s.id === m[1]), `stray slider ${m[1]}`);
 });
 
 test('UA-03: no numeric setting the page reads lacks a slider, and each goes to the key the table gives', () => {
@@ -396,10 +396,10 @@ test('UI-24: up to four options are a row of buttons, a longer or open list a dr
     assert.ok(groups.has(name), `${name} is not a row of buttons`);
   }
   // The drop-downs: the dome's twelve presets (DM-80), and the profile lists, which grow with every saved profile: the
-  // colour slots and the saved colour profiles (CO-74), and Tone's.
-  assert.deepEqual([...html.matchAll(/<select id="([^"]+)"/g)].map((m) => m[1]), ['dm-preset', 'cf-slot1', 'cf-slot2', 'cf-slot3', 'cf-saved', 'tone-profile']);
+  // colour slots (CO-74), and the white profile's (SF-30).
+  assert.deepEqual([...html.matchAll(/<select id="([^"]+)"/g)].map((m) => m[1]), ['dm-preset', 'cf-slot1', 'cf-slot2', 'cf-slot3', 'tone-profile']);
   const checkboxes = [...html.matchAll(/<input id="([^"]+)" type="checkbox"([^>]*)>/g)];
-  assert.deepEqual(checkboxes.map((m) => m[1]).sort(), ['cp-lock', 'fit-diameter', 'fitter', 'nl-lock', 'pv-backlight', 'pv-lamp']);
+  assert.deepEqual(checkboxes.map((m) => m[1]).sort(), ['cp-lock', 'dm-pointed', 'fit-diameter', 'fitter', 'nl-lock', 'pv-backlight', 'pv-lamp']);
   for (const m of checkboxes) assert.match(m[2], /role="switch" class="switch"/, m[1]);
 });
 
@@ -430,7 +430,7 @@ test('UI-01 to UI-04: the whole window, three columns from 1,200 pixels, two fro
 });
 
 test('UI-05: each side panel folds, and the page remembers which', () => {
-  for (const side of ['inputs', 'outputs']) assert.match(html, new RegExp(`<button id="fold-${side}" class="fold" type="button" aria-controls="${side}-body" aria-expanded="true">`));
+  for (const side of ['inputs', 'outputs']) assert.match(html, new RegExp(`<button id="fold-${side}" class="fold" type="button" aria-controls="${side}-body" aria-expanded="true" autocomplete="off">`));
   assert.match(css, /\.layout\.inputs-folded \{ --left: 44px; \}/);
   assert.match(css, /\.layout\.outputs-folded \{ --right: 44px; \}/);
   const kept = new Map<string, string>();
@@ -454,15 +454,15 @@ test('UI-10 to UI-12: what goes where, in order', () => {
   };
   const inputs = at('<aside id="inputs"'), centre = at('<main id="centre"'), outputs = at('<aside id="outputs"');
   assert.ok(inputs < centre && centre < outputs);
-  // Inputs: Shape, Photo, the shape's own settings, Tone, Filament calibration.
+  // Inputs: Shape, Photo, the shape's own settings, Tone, Filament.
   const left = ['name="shape"', 'id="photo"', 'id="cylinder-settings"', 'id="nightlight-settings"', 'id="dome-settings"', 'id="tone-settings"', 'id="calibration"'].map(at);
   for (let k = 1; k < left.length; k++) assert.ok(left[k - 1] < left[k]);
   assert.ok(left[0] > inputs && left[left.length - 1] < centre);
-  // Profiles are saved, loaded and deleted under Filament calibration, where calibrating starts (TB-10).
-  for (const id of ['cal-open', 'profile-delete', 'profile-save-file', 'profile-load-file']) assert.ok(at(`id="${id}"`) > left[6] && at(`id="${id}"`) < centre, id);
-  // The middle: the preview with its view buttons and Reset view over its top edge; and the calibration, in its place
-  // while open, with the strips' exports, the strip photo, its reading and Save (TB-11).
-  for (const id of ['preview', 'pv-front', 'pv-side', 'pv-below', 'pv-reset', 'cal-view', 'cal-canvas', 'cal-close', 'cal-photo', 'cal-save', 'strip-3mf', 'strip-stl', 'strip-note']) {
+  // Under Filament the profile in use is chosen, and the saved profiles and calibrating open (SF-30).
+  for (const id of ['tone-profile', 'saved-open', 'cal-open']) assert.ok(at(`id="${id}"`) > left[6] && at(`id="${id}"`) < centre, id);
+  // The middle: the preview with its view buttons and Reset view over its top edge; and, in its place while open, the
+  // calibration, with the strips' exports, the strip photo, its reading and Save (TB-11), or the saved profiles (SF-01).
+  for (const id of ['preview', 'pv-front', 'pv-side', 'pv-below', 'pv-reset', 'cal-view', 'cal-canvas', 'cal-close', 'cal-photo', 'cal-save', 'strip-3mf', 'strip-stl', 'strip-note', 'saved-view', 'saved-close', 'saved-load']) {
     assert.ok(at(`id="${id}"`) > centre && at(`id="${id}"`) < outputs, id);
   }
   // Outputs: Lighting, Model, Export. The calibration strips export from the calibration (TB-11).
@@ -494,7 +494,7 @@ test('DM-80, DM-83, DM-84, DM-90, DM-91: the dome\'s settings start with Preset,
   const section = html.slice(start, html.indexOf('</section>', start));
   // UI-24: twelve choices are a drop-down, and it is the first setting.
   const first = section.search(/<(input|select)\b/);
-  assert.equal(first, section.indexOf('<select id="dm-preset">'), 'the first setting is the preset');
+  assert.equal(first, section.indexOf('<select id="dm-preset" form="choices" autocomplete="off">'), 'the first setting is the preset');
   assert.match(section, /<label for="dm-preset">Preset<\/label>/);
   const list = section.slice(first, section.indexOf('</select>', first));
   const options = [...list.matchAll(/<option value="([^"]+)"( selected)?>([^<]+)<\/option>/g)];
@@ -525,7 +525,7 @@ test('DM-50, DM-94, DM-96: the three angles that place the photo, for both photo
   const order = ['id="dm-manual-row"', 'id="dm-facing-field"', 'id="dm-tilt-field"', 'id="dm-turn-field"', 'id="dm-reset-position"', 'name="dm-relief"'].map(at);
   for (let k = 1; k < order.length; k++) assert.ok(order[k - 1] < order[k], `${k}`);
   assert.match(section, /<label for="dm-facing-slider">Facing angle<\/label>/);
-  assert.match(section, /<button id="dm-reset-position" type="button" class="quiet">Reset position<\/button>/);
+  assert.match(section, /<button id="dm-reset-position" type="button" class="quiet" autocomplete="off">Reset position<\/button>/);
   // None of the three is hidden for either photo kind (DM-50); the map orientation is gone (DM-25).
   for (const id of ['dm-facing-field', 'dm-tilt-field', 'dm-turn-field']) assert.ok(!mainSource.includes(`$('${id}').hidden`), id);
   assert.ok(!mainSource.includes('dm-map-orientation'));
@@ -545,7 +545,7 @@ test('DM-93 to DM-95: Move photo over the preview, pressed at the start; the wor
   // Over the preview's top edge, beside the view buttons and Reset view, for the dome only.
   const buttons = html.slice(html.indexOf('<div id="preview-buttons"'), html.indexOf('</div>', html.indexOf('<div id="preview-buttons"')));
   assert.ok(buttons.indexOf('id="pv-reset"') < buttons.indexOf('id="pv-move"'));
-  assert.match(buttons, /<button id="pv-move" type="button" aria-pressed="true" hidden>Move photo<\/button>/);
+  assert.match(buttons, /<button id="pv-move" type="button" aria-pressed="true" hidden autocomplete="off">Move photo<\/button>/);
   assert.match(mainSource, /let movePressed = true;/);
   assert.match(mainSource, /button\.hidden = !dome;\s*button\.setAttribute\('aria-pressed', String\(movePressed\)\);/);
   assert.match(mainSource, /\$\('pv-move'\)\.addEventListener\('click', \(\) => \{\s*movePressed = !movePressed;/);
@@ -647,14 +647,14 @@ test('UA-06: the page\'s defaults are the core\'s, so each shape at its defaults
   assert.equal(boxDefault('t-min'), TONE_FIELD_DEFAULTS.tMin);
   assert.equal(boxDefault('t-max'), TONE_FIELD_DEFAULTS.tMax);
   // Each row of buttons starts at the core's default.
-  const checkedValue = (name: string) => new RegExp(`<input type="radio" name="${name}" value="([^"]+)" checked>`).exec(html)?.[1];
+  const checkedValue = (name: string) => new RegExp(`<input type="radio" name="${name}" value="([^"]+)" checked form="choices" autocomplete="off">`).exec(html)?.[1];
   assert.equal(checkedValue('shape'), 'cylinder');
   assert.equal(checkedValue('fit'), CYLINDER_DEFAULTS.fit);
   assert.equal(checkedValue('repeat'), String(CYLINDER_DEFAULTS.repeat));
   assert.equal(checkedValue('border-style'), CYLINDER_DEFAULTS.borderStyle);
   assert.equal(checkedValue('nl-clip'), NIGHTLIGHT_DEFAULTS.clip);
   assert.equal(checkedValue('nl-fit'), NIGHTLIGHT_DEFAULTS.fit);
-  assert.equal(/<select id="dm-preset">[^]*?<option value="([^"]+)" selected>/.exec(html)?.[1], DOME_PRESET_DEFAULT);
+  assert.equal(/<select id="dm-preset" form="choices" autocomplete="off">[^]*?<option value="([^"]+)" selected>/.exec(html)?.[1], DOME_PRESET_DEFAULT);
   assert.equal(checkedValue('dm-kind'), DOME_DEFAULTS.photoKind);
   assert.ok(!html.includes('dm-map-orientation'), 'DM-25: no map orientation since dome v1.7');
   assert.equal(checkedValue('dm-layout'), DOME_DEFAULTS.discLayout);
@@ -666,14 +666,14 @@ test('UA-06: the page\'s defaults are the core\'s, so each shape at its defaults
   assert.equal(checkedValue('polarity'), TONE_FIELD_DEFAULTS.polarity);
   assert.equal(checkedValue('format'), '3mf');
   // Switches: fit diameter and lock off, the fitter on.
-  assert.match(html, /<input id="fit-diameter" type="checkbox" role="switch" class="switch">/);
+  assert.match(html, /<input id="fit-diameter" type="checkbox" role="switch" class="switch" form="choices" autocomplete="off">/);
   assert.equal(CYLINDER_DEFAULTS.fitDiameter, false);
-  assert.match(html, /<input id="fitter" type="checkbox" role="switch" class="switch" checked>/);
+  assert.match(html, /<input id="fitter" type="checkbox" role="switch" class="switch" checked form="choices" autocomplete="off">/);
   assert.equal(CYLINDER_DEFAULTS.fitter, true);
-  assert.match(html, /<input id="nl-lock" type="checkbox" role="switch" class="switch">/);
+  assert.match(html, /<input id="nl-lock" type="checkbox" role="switch" class="switch" form="choices" autocomplete="off">/);
   assert.equal(NIGHTLIGHT_DEFAULTS.lock, false);
   // The colour panel: lock on, Keep proportions, Thick border (PA-03, C-14, C-11).
-  assert.match(html, /<input id="cp-lock" type="checkbox" role="switch" class="switch" checked>/);
+  assert.match(html, /<input id="cp-lock" type="checkbox" role="switch" class="switch" checked form="choices" autocomplete="off">/);
   assert.equal(COLOUR_PANEL_DEFAULTS.lock, true);
   assert.equal(checkedValue('cp-fit'), COLOUR_PANEL_DEFAULTS.fit);
   assert.equal(checkedValue('cp-border-style'), COLOUR_PANEL_DEFAULTS.borderStyle);
@@ -691,10 +691,10 @@ test('PJ-01, PJ-02, PT-01: the colour panel\'s height defaults to the height the
   // by default, and the dome's manual circle starts at its own values, whatever the photo.
   assert.deepEqual(PHOTO_DEFAULTS, ['cp-height']);
   for (const s of NUMERIC_SETTINGS) if (s.id !== 'cp-height') assert.equal(photoDefault(s.id, photo), null, s.id);
-  assert.match(html, /<input id="cp-lock" type="checkbox" role="switch" class="switch" checked>/);
-  assert.match(html, /<input id="nl-lock" type="checkbox" role="switch" class="switch">/);
-  assert.match(html, /<input id="fit-diameter" type="checkbox" role="switch" class="switch">/);
-  assert.match(html, /<input type="radio" name="dm-circle" value="auto" checked>/);
+  assert.match(html, /<input id="cp-lock" type="checkbox" role="switch" class="switch" checked form="choices" autocomplete="off">/);
+  assert.match(html, /<input id="nl-lock" type="checkbox" role="switch" class="switch" form="choices" autocomplete="off">/);
+  assert.match(html, /<input id="fit-diameter" type="checkbox" role="switch" class="switch" form="choices" autocomplete="off">/);
+  assert.match(html, /<input type="radio" name="dm-circle" value="auto" checked form="choices" autocomplete="off">/);
   // PT-01's steps: the height moved to 52.4 mm, so the lock moves the width to 76.6 mm; the reset brings back 100 × 68.
   assert.equal(+colourLockedWidth({ height: 52.4, borderWidth: COLOUR_PANEL_DEFAULTS.borderWidth }, 1.5).toFixed(2), 76.6);
   // For photos of many shapes: the untouched height, as a build writes it into the box, is the default's text, so

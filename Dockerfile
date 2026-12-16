@@ -19,6 +19,7 @@ COPY tools/ tools/
 COPY types/ types/
 COPY src/ src/
 COPY web/ web/
+COPY library/ library/
 COPY test/ test/
 COPY inputs/ inputs/
 # SR-22: the stored packages installed offline with scripts ignored, the code

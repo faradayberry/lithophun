@@ -11,7 +11,10 @@
 // turns that frame (DM-93, DM-94). The Preset choice (DM-80 to DM-84, DM-88
 // to DM-91, DM-96, DM-97) only picks the photo, its kind and its placement; it
 // is in dome-preset.ts. The lit preview's bulb (DM-85 to DM-87) is in
-// preview-mesh.ts and preview-light.ts.
+// preview-mesh.ts and preview-light.ts. The pointed pole (DM-104 to DM-112)
+// bends the globe's bottom into a shallow cone, so that it prints without
+// supports; its samples take the picture and the light of the round globe
+// straight above them, the light worked out with the same bulb.
 
 import type { Mesh } from './mesh.js';
 import type { Rgba8 } from './png.js';
@@ -20,6 +23,7 @@ import { moveToOrigin } from './closedtube.js';
 import { checkTone, Refusal, toneOf } from './cylinder.js';
 import { GENERIC_WHITE, type ProfileSpec } from './profile.js';
 import { applyLimits, smallestPitch, type TriangleLimits } from './limits.js';
+import { bulbLamps } from './preview-light.js';
 
 export type PhotoKind = 'disc' | 'map';
 export type DiscLayout = 'wrap' | 'half';
@@ -90,6 +94,10 @@ export interface DomeSettings {
   lineWidth: number;
   /** DM-92: φ_c, −180 to 180 degrees round the axis that the photo's centre faces, for both photo kinds; 0 is the front. The grid and the slots do not turn with it (DM-26, DM-34). */
   facingAngle: number;
+  /** DM-104: the globe's bottom, the top of the print, comes to a shallow point, so it prints without supports. Only with outside relief and no vent hole (DM-39). */
+  pointedPole: boolean;
+  /** DM-105: κ, 45 to 60 degrees, how far the point's sides lean from upright; used only with the pointed pole. */
+  pointAngle: number;
   /** WR-31: the page's triangle limits for its class of device; absent, C-36 and C-37 apply. */
   limits?: TriangleLimits;
 }
@@ -134,7 +142,22 @@ export const DOME_DEFAULTS: Readonly<DomeSettings> = Object.freeze({
   borderThickness: undefined,
   lineWidth: 0.4,
   facingAngle: 0,
+  // DM-104, DM-105: off, so every earlier job and export stays as it was.
+  pointedPole: false,
+  pointAngle: 60,
 });
+
+/**
+ * DM-105 v1.16: the point angle's range. Up to 60°, the point's walls rest on the layer below with layers of 0.1 mm;
+ * steeper, a ring of the wall hangs over the air where the cone starts.
+ */
+export const POINT_ANGLE = Object.freeze({ lo: 45, hi: 60 });
+
+/** DM-61, DM-112 v1.16: over this point angle, in degrees, the point needs layers of 0.1 mm or finer; at it or under, 0.12 mm will do. */
+export const FINE_LAYERS_OVER = 55;
+
+/** DM-61, DM-112 v1.16: whether the point angle needs layers of 0.1 mm or finer, rather than the printing guide's 0.12 mm. */
+export const needsFineLayers = (pointAngle: number): boolean => pointAngle > FINE_LAYERS_OVER;
 
 /** DM-51: shown beside the mount and bulb settings. */
 export const MOUNT_NOTE =
@@ -146,6 +169,25 @@ export const SUPPORTS_NOTE =
   'Turn on supports for overhangs steeper than 70°: a threshold angle of 20° in Bambu Studio, OrcaSlicer and PrusaSlicer, which measure it from flat, or 70° in Cura. ' +
   'The closed bottom of the dome is the top of the print; tree supports on the build plate only grow up through the bore and hold the top cap from inside. ' +
   "The printing guide gives each slicer's settings.";
+
+/** An angle in a note or a hint, as set: in degrees, with at most two decimals. */
+export const angleText = (degrees: number): string => `${String(Number(degrees.toFixed(2)))}°`;
+
+/** DM-61 v1.16, DM-53: the note with the pointed pole on, in place of SUPPORTS_NOTE, with the angle as set and the layers it needs. */
+export const pointedNote = (pointAngle: number): string =>
+  `No supports: the pointed pole closes the top of the print at ${angleText(pointAngle)} from upright, so nothing needs holding up. Turn supports off in the slicer. The printing guide says the same.` +
+  (needsFineLayers(pointAngle) ? " Print it with layers of 0.1 mm or finer, so that the point's walls rest on the layer below." : ' Layers of 0.12 mm or finer will do.');
+
+/** DM-61: the note for a dome with no vent hole, beside the export button and in the export note: supports, or with the pointed pole, none. */
+export function supportsNote(s: Pick<DomeSettings, 'pointedPole' | 'pointAngle'>): string {
+  return s.pointedPole ? pointedNote(s.pointAngle) : SUPPORTS_NOTE;
+}
+
+/** DM-50, DM-106: how far the pointed pole's tip lies below the round globe's lowest point, R / sin κ − R, in mm. */
+export function pointRise(sphereDiameter: number, pointAngle: number): number {
+  const R = sphereDiameter / 2;
+  return R / Math.sin((pointAngle * Math.PI) / 180) - R;
+}
 
 export interface DomeGeometry {
   R: number;
@@ -184,6 +226,11 @@ export interface DomeGeometry {
   zB: number;
   /** DM-101: the slots begin at the lip's bottom, so their top is the lip's ring there. */
   slotsAtLip: boolean;
+  /**
+   * DM-106: θ_p = 90° + κ, in radians, where the pointed pole's cone touches the sphere; null without the pointed pole.
+   * DM-110: the smooth face's k_s rows then run from its start to θ_p, the last at θ_p, and its pole is the tip.
+   */
+  thetaP: number | null;
   /**
    * DM-26: each slot's first and last column; empty with no slots. DM-38: `point` is φ_v's column, where the V at
    * z_a has its point: the column line nearest the middle of the slot's, the one with the smaller angle when two are.
@@ -284,6 +331,17 @@ export function slotsCrossScrews(s: Pick<DomeSettings, 'screwOffset' | 'holderDe
   return from < s.screwOffset + SCREW_BAND / 2 && to > s.screwOffset - SCREW_BAND / 2;
 }
 
+/**
+ * DM-39, DM-104: the pointed pole needs outside relief and no vent hole. The refusal, naming the setting, when it is on
+ * without them; null otherwise. Opening a project refuses the same (DA-42).
+ */
+export function pointedPoleRefused(s: Pick<DomeSettings, 'pointedPole' | 'reliefSide' | 'ventHole'>): Refusal | null {
+  if (!s.pointedPole) return null;
+  if (s.reliefSide !== 'outside') return new Refusal('DM-39', 'pointed pole needs outside relief: with inside relief, the relief would cross itself near the point');
+  if (s.ventHole > 0) return new Refusal('DM-39', `pointed pole needs no vent hole, and vent hole diameter is ${s.ventHole} mm: a vent hole of 30 mm or more already prints without supports`);
+  return null;
+}
+
 /** DM-20, DM-26, DM-31 to DM-35, DM-76, with the refusals of DM-27 and DM-39. */
 export function domeGeometry(s: DomeSettings): DomeGeometry {
   const R = s.sphereDiameter / 2;
@@ -297,6 +355,8 @@ export function domeGeometry(s: DomeSettings): DomeGeometry {
   if (s.ventHole / 2 > 0.5 * R) throw new Refusal('DM-39', `vent hole diameter ${s.ventHole} mm is over half the sphere's radius (${R} mm)`);
   if (!outside && R - s.tMax < bore / 2 + 2) throw new Refusal('DM-39', `relief side Inside leaves ${(R - s.tMax).toFixed(2)} mm from the axis to the thickest wall, under the bore radius plus 2 mm (${(bore / 2 + 2).toFixed(2)} mm)`);
   if (bore / 2 >= rhoI - 1e-9) throw new Refusal('DM-39', `holder size ${s.holderSize} mm and neck wall ${s.neckWall} mm give a ${bore.toFixed(1)} mm bore that does not meet the inner face`);
+  const pole = pointedPoleRefused(s);
+  if (pole) throw pole;
 
   const thetaN = Math.asin(neck / 2 / rhoO); // DM-32
   const thetaB = Math.asin(bore / 2 / rhoI);
@@ -309,7 +369,9 @@ export function domeGeometry(s: DomeSettings): DomeGeometry {
   const nU = Math.max(8, Math.floor((2 * Math.PI * R) / s.pitch + 0.5));
   const nV = Math.max(1, Math.floor((R * (thetaBot - reliefStart)) / s.pitch + 0.5));
   const dThetaS = 2 * Math.acos(1 - 0.005 / R); // R · (1 − cos(Δθ_s / 2)) = 0.005 mm
-  const kS = Math.max(1, Math.ceil((thetaBot - smoothStart) / dThetaS - 1e-12));
+  // DM-106, DM-110: with the pointed pole, the sphere's smooth face ends at θ_p = 90° + κ, where the cone touches it.
+  const thetaP = s.pointedPole ? Math.PI / 2 + (s.pointAngle * Math.PI) / 180 : null;
+  const kS = Math.max(1, Math.ceil(((thetaP ?? thetaBot) - smoothStart) / dThetaS - 1e-12));
   let photoRows = 0;
   for (let j = 0; j <= nV; j++) {
     const theta = reliefStart + ((thetaBot - reliefStart) * j) / nV;
@@ -366,7 +428,7 @@ export function domeGeometry(s: DomeSettings): DomeGeometry {
   }
   return {
     R, te, rhoO, rhoI, outside, lip, neck, bore, lipHeight, screwBand, neckLength, thetaN, thetaB, thetaTop, thetaEnd, thetaBot, hole,
-    reliefStart, smoothStart, nU, nV, kS, zJoint, zTop, zBore, zA, zB, slotsAtLip, slots,
+    reliefStart, smoothStart, nU, nV, kS, zJoint, zTop, zBore, zA, zB, slotsAtLip, thetaP, slots,
     photoRows,
   };
 }
@@ -377,11 +439,13 @@ export function domeGeometry(s: DomeSettings): DomeGeometry {
  * 16 · n_u + 4 · n_s triangles: what the slots take from the two slotted
  * bands, their top and bottom strips give back, and each slot adds two sides.
  * Slots that begin at the lip's bottom take its ring as their top, so the
- * neck has one ring and 2 · n_u triangles fewer.
+ * neck has one ring and 2 · n_u triangles fewer. With the pointed pole the
+ * smooth face has k_s + 1 rings, the last at θ_p, before its pole (DM-110).
  */
-export function domeCounts(g: Pick<DomeGeometry, 'outside' | 'nU' | 'nV' | 'kS' | 'hole' | 'slots' | 'slotsAtLip'>): { triangles: number; points: number } {
-  const outerRows = g.outside ? g.nV + 1 : g.kS + 1;
-  const innerRows = g.outside ? g.kS + 1 : g.nV + 1;
+export function domeCounts(g: Pick<DomeGeometry, 'outside' | 'nU' | 'nV' | 'kS' | 'hole' | 'slots' | 'slotsAtLip'> & { thetaP?: number | null }): { triangles: number; points: number } {
+  const smoothRows = g.kS + 1 + (typeof g.thetaP === 'number' ? 1 : 0);
+  const outerRows = g.outside ? g.nV + 1 : smoothRows;
+  const innerRows = g.outside ? smoothRows : g.nV + 1;
   const n = g.nU;
   const slotted = g.slots.length > 0;
   const atLip = slotted && g.slotsAtLip;
@@ -627,12 +691,12 @@ function bulbWarnings(s: DomeSettings, g: DomeGeometry): string[] {
 export function checkDome(input: DomeSettings): { settings: DomeSettings; geometry: DomeGeometry; warnings: string[] } {
   const s = { ...input };
   inRange('DM-03', 'sphere diameter', s.sphereDiameter, 60, 300);
-  if (s.photoKind !== 'disc' && s.photoKind !== 'map') throw new Refusal('DM-04', `photo kind ${String(s.photoKind)} is not Disc or Map`);
-  if (s.discLayout !== 'wrap' && s.discLayout !== 'half') throw new Refusal('DM-05', `disc layout ${String(s.discLayout)} is not Wrap or Half`);
+  if (s.photoKind !== 'disc' && s.photoKind !== 'map') throw new Refusal('DM-04', `photo kind ${String(s.photoKind)} is not Disk or Map`);
+  if (s.discLayout !== 'wrap' && s.discLayout !== 'half') throw new Refusal('DM-05', `disk layout ${String(s.discLayout)} is not Wrap or Half`);
   inRange('DM-92', 'facing angle', s.facingAngle, -180, 180);
   inRange('DM-06', 'face tilt', s.faceTilt, -90, 90);
   if (s.back !== 'border' && s.back !== 'repeat') throw new Refusal('DM-07', `back ${String(s.back)} is not Border or Repeat`);
-  if (s.discCircle !== 'auto' && s.discCircle !== 'manual') throw new Refusal('DM-08', `disc circle ${String(s.discCircle)} is not Auto or Manual`);
+  if (s.discCircle !== 'auto' && s.discCircle !== 'manual') throw new Refusal('DM-08', `disk circle ${String(s.discCircle)} is not Auto or Manual`);
   if (s.discCircle === 'manual') {
     inRange('DM-08', 'circle center x', s.circleX, -1, 2);
     inRange('DM-08', 'circle center y', s.circleY, -1, 2);
@@ -640,6 +704,9 @@ export function checkDome(input: DomeSettings): { settings: DomeSettings; geomet
   }
   inRange('DM-09', 'photo turn', s.photoTurn, -180, 180);
   if (s.reliefSide !== 'outside' && s.reliefSide !== 'inside') throw new Refusal('DM-10', 'relief side must be outside or inside');
+  // DM-104, DM-105: the point angle is used only with the pointed pole, but like every setting it must lie in its range (UA-03).
+  if (typeof s.pointedPole !== 'boolean') throw new Refusal('DM-104', `pointed pole ${String(s.pointedPole)} is not on or off`);
+  inRange('DM-105', 'point angle', s.pointAngle, POINT_ANGLE.lo, POINT_ANGLE.hi);
   inRange('DM-11', 'holder size', s.holderSize, 40, 160);
   inRange('DM-14', 'neck wall', s.neckWall, 1.6, 5.0);
   inRange('DM-15', 'vent hole diameter', s.ventHole, 0, 60);
@@ -734,8 +801,131 @@ export interface DomeSamples {
   phis: Float64Array;
   /** Angle θ of each relief row (DM-34). */
   thetas: Float64Array;
-  /** DM-42 to DM-47: the photo point of relief sample (i, j), or null where it takes the border value. */
+  /** DM-42 to DM-47: the photo point of relief sample (i, j), or null where it takes the border value; on the pointed pole's cone, DM-108's. */
   photoPoint: (i: number, j: number) => PhotoPoint | null;
+  /** DM-40 to DM-47: the photo point, footprint included, that the round sphere's point in the direction n takes. */
+  pointOf: (n: V3) => PhotoPoint | null;
+  /** I-04 to I-08: the thickness that photo point gives through the tone mapping, before DM-109 makes up the light. */
+  thicknessOf: (p: PhotoPoint) => number;
+  /**
+   * DM-108, DM-109: with the pointed pole, for each relief row at θ_j ≥ θ_p, θ_s of the round sphere's point straight
+   * above its smooth point, and Σ_s and Σ_p, the bulb's light there and at the cone's smooth point (DM-86); NaN for the
+   * rows above θ_p. Null without the pointed pole.
+   */
+  cone: PointedRows | null;
+}
+
+/** DM-108, DM-109: the pointed pole's rows, each with θ_s, the two sums of DM-86, and how far its light is made up. */
+export interface PointedRows {
+  thetaS: Float64Array;
+  sumS: Float64Array;
+  sumP: Float64Array;
+  /** DM-109: D = ln(Σ_s / Σ_p), the light the row lacks, in optical density. */
+  lack: Float64Array;
+  /** DM-109: the row's room, the 5th percentile of OD(t_s) − OD(t_min) over its samples in the photo; NaN with none. */
+  room: Float64Array;
+  /** DM-109: the least room among the rows whose θ lies within 1 mm / R of the row's own. */
+  nearRoom: Float64Array;
+  /** DM-109: D′ = min(D, max(0, nearRoom)), how far the row is made up. */
+  made: Float64Array;
+}
+
+/**
+ * DM-86: the sum, over the bulb's lamps, of max(0, cos α) / d², at a point at distance ρ from the axis and height z,
+ * whose lit face's normal has the parts n_ρ, out from the axis, and n_z. The lamps lie on the axis (DM-85), so the sum
+ * is the same all round it.
+ */
+export function lampSum(lamps: readonly V3[], rho: number, z: number, nRho: number, nZ: number): number {
+  let sum = 0;
+  for (const lamp of lamps) {
+    const dRho = -rho, dZ = lamp[2] - z; // from the point to the lamp
+    const d2 = dRho * dRho + dZ * dZ;
+    if (d2 === 0) continue;
+    const c = (nRho * dRho + nZ * dZ) / Math.sqrt(d2);
+    if (c > 0) sum += c / d2;
+  }
+  return sum;
+}
+
+/**
+ * DM-106: the point of the pointed pole's cone, its smooth face, along n(θ, φ) for θ from θ_p to π, as its distance
+ * from the axis and its height: R / cos(θ − θ_p) from the centre. Its outward normal is m(φ) = n(θ_p, φ).
+ */
+export function conePoint(R: number, thetaP: number, theta: number): { rho: number; z: number } {
+  const c = Math.cos(theta - thetaP);
+  return { rho: (R * Math.sin(theta)) / c, z: (R * Math.cos(theta)) / c };
+}
+
+/** DM-108: θ_s, the polar angle of the round sphere's point straight above a smooth point ρ from the axis, on its lower half. */
+export const roundAbove = (R: number, rho: number): number => Math.PI - Math.asin(Math.min(1, rho / R));
+
+/**
+ * DM-108, DM-109: θ_s, the two sums and the light lacking, D, for the relief rows at θ ≥ θ_p, with the bulb of DM-85.
+ * The room and D′ follow from the photo, in makeUpLight.
+ */
+function pointedRows(g: DomeGeometry, s: DomeSettings, thetas: Float64Array): PointedRows {
+  const thetaP = g.thetaP!;
+  const lamps = bulbLamps(g.zTop, s.bulbLength);
+  const rows = thetas.length;
+  const nan = () => new Float64Array(rows).fill(NaN);
+  const [thetaS, sumS, sumP, lack, room, nearRoom, made] = [nan(), nan(), nan(), nan(), nan(), nan(), nan()];
+  for (let j = 0; j < rows; j++) {
+    if (thetas[j] < thetaP) continue;
+    const p = conePoint(g.R, thetaP, thetas[j]);
+    const ts = roundAbove(g.R, p.rho);
+    thetaS[j] = ts;
+    // Σ_s at R · n(θ_s, φ) with the normal −n(θ_s, φ); Σ_p at the cone's smooth point with the normal −m(φ).
+    sumS[j] = lampSum(lamps, g.R * Math.sin(ts), g.R * Math.cos(ts), -Math.sin(ts), -Math.cos(ts));
+    sumP[j] = lampSum(lamps, p.rho, p.z, -Math.sin(thetaP), -Math.cos(thetaP));
+    lack[j] = Math.log(sumS[j] / sumP[j]);
+  }
+  return { thetaS, sumS, sumP, lack, room, nearRoom, made };
+}
+
+/**
+ * DM-109 v1.17: the light made up on the pointed pole's rows, in place in `thickness`, which holds each sample's t_s.
+ * It works in optical density, OD(t) = −ln T(t), with the job's filament profile. A row lacks D = ln(Σ_s / Σ_p). Its
+ * room is the 5th percentile of OD(t_s) − OD(t_min) over its samples in the photo: sorted, the value at index
+ * ⌊0.05 · (n − 1)⌋. Each row then takes the least room among the rows whose θ lies within 1 mm / R of its own, and is
+ * made up by D′ = min(D, max(0, room)). Each sample's d = OD(t_s) − D′, kept within OD(t_min) to OD(t_max), gives
+ * t = T⁻¹(e^(−d)), rounded to 0.001 mm as I-08 rounds. Where Σ_p is 0, t = t_min. A sample that takes the border
+ * value has no t_s, and keeps that value.
+ */
+function makeUpLight(cone: PointedRows, thickness: Float64Array, inPhoto: Uint8Array, thetas: Float64Array, nU: number, R: number, s: DomeSettings): void {
+  const profile = toneOf(s).profile!;
+  const od = (t: number) => -Math.log(profile.T(t));
+  const odMin = od(s.tMin), odMax = od(s.tMax);
+  const rows: number[] = [];
+  for (let j = 0; j < thetas.length; j++) if (!Number.isNaN(cone.thetaS[j])) rows.push(j);
+  for (const j of rows) {
+    const values: number[] = [];
+    for (let i = 0; i < nU; i++) if (inPhoto[j * nU + i]) values.push(od(thickness[j * nU + i]) - odMin);
+    if (values.length === 0) continue;
+    values.sort((a, b) => a - b);
+    cone.room[j] = values[Math.floor(0.05 * (values.length - 1))];
+  }
+  // The least room within 1 mm / R in θ, so that neighbouring rows differ little.
+  const reach = 1 / R + 1e-12;
+  for (const j of rows) {
+    let least = Infinity;
+    for (const q of rows) if (Math.abs(thetas[q] - thetas[j]) <= reach && cone.room[q] < least) least = cone.room[q];
+    if (least === Infinity) continue;
+    cone.nearRoom[j] = least;
+    cone.made[j] = Math.min(cone.lack[j], Math.max(0, least));
+  }
+  for (const j of rows) {
+    for (let i = 0; i < nU; i++) {
+      const k = j * nU + i;
+      if (!inPhoto[k]) continue;
+      if (!(cone.sumP[j] > 0)) {
+        thickness[k] = s.tMin;
+        continue;
+      }
+      const d = Math.min(odMax, Math.max(odMin, od(thickness[k]) - cone.made[j]));
+      const t = profile.inverse(Math.exp(-d));
+      thickness[k] = Math.min(s.tMax, Math.max(s.tMin, Math.floor(1000 * t + 0.5) / 1000));
+    }
+  }
 }
 
 /**
@@ -850,7 +1040,16 @@ export function domeSamples(photo: Rgba8, settings: Partial<DomeSettings> = {}):
     };
   }
 
-  const photoPoint = (i: number, j: number): PhotoPoint | null => (inArea(thetas[j]) ? pointAt(direction(thetas[j], phis[i])) : null);
+  // DM-108: on the pointed pole's cone, a sample takes the photo point of the round sphere's point straight above its
+  // smooth point, from the direction n(θ_s, φ_i); everywhere else, its own direction's.
+  const cone = g.thetaP === null ? null : pointedRows(g, s, thetas);
+  const photoPoint = (i: number, j: number): PhotoPoint | null => {
+    if (!inArea(thetas[j])) return null;
+    const above = cone === null ? NaN : cone.thetaS[j];
+    return pointAt(direction(Number.isNaN(above) ? thetas[j] : above, phis[i]));
+  };
+  // I-04 to I-08: the footprint's average, through the tone curve (DM-45).
+  const thicknessOf = (p: PhotoPoint) => mapTone(isMap ? resampleWrapped(img, p.cu, p.cv, p.fu, p.fv) : resample(img, p.cu, p.cv, p.fu, p.fv));
   const thickness = new Float64Array((nV + 1) * nU);
   const inPhoto = new Uint8Array((nV + 1) * nU);
   for (let j = 0; j <= nV; j++) {
@@ -859,8 +1058,7 @@ export function domeSamples(photo: Rgba8, settings: Partial<DomeSettings> = {}):
       const p = photoPoint(i, j);
       if (p === null) thickness[k] = te;
       else {
-        // I-04 to I-08: the footprint's average, through the tone curve (DM-45).
-        thickness[k] = mapTone(isMap ? resampleWrapped(img, p.cu, p.cv, p.fu, p.fv) : resample(img, p.cu, p.cv, p.fu, p.fv));
+        thickness[k] = thicknessOf(p);
         inPhoto[k] = 1;
       }
     }
@@ -872,7 +1070,9 @@ export function domeSamples(photo: Rgba8, settings: Partial<DomeSettings> = {}):
       inPhoto[nV * nU + i] = inPhoto[nV * nU];
     }
   }
-  return { settings: s, geometry: g, warnings, thickness, inPhoto, circle, psiMax, phis, thetas, photoPoint };
+  // DM-109: on the pointed pole's cone, the light made up row by row.
+  if (cone !== null) makeUpLight(cone, thickness, inPhoto, thetas, nU, g.R, s);
+  return { settings: s, geometry: g, warnings, thickness, inPhoto, circle, psiMax, phis, thetas, photoPoint, pointOf: pointAt, thicknessOf, cone };
 }
 
 /**
@@ -916,6 +1116,37 @@ function domeMesh(s: DomeSettings, g: DomeGeometry, thickness: Float64Array, phi
   };
   const relief = (i: number, j: number) => R + sign * thickness[j * nU + i];
   const smooth = () => R;
+  /**
+   * DM-107, DM-110: the pointed pole's faces; with it the relief is outside (DM-39). The relief face keeps its rows:
+   * above θ_p where the round dome has them, below it t along m(φ) from the cone's smooth point, and its pole on the axis
+   * (R + t_pole) / sin κ below the centre. The smooth face's rows run from its start to θ_p, the last at θ_p, and its pole
+   * is the tip, R / sin κ below the centre.
+   */
+  const thetaP = g.thetaP;
+  const sinK = thetaP === null ? 1 : -Math.cos(thetaP); // sin κ, κ = θ_p − 90°
+  const pointedRelief = (): number[] => {
+    const starts: number[] = [];
+    const mRho = Math.sin(thetaP!), mZ = Math.cos(thetaP!); // m(φ), out from the axis and up
+    for (let j = 0; j <= nV; j++) {
+      const theta = g.reliefStart + ((g.thetaBot - g.reliefStart) * j) / nV;
+      if (j === nV) starts.push(pole(-(R + thickness[nV * nU]) / sinK));
+      else if (theta < thetaP!) starts.push(ring((i) => relief(i, j) * Math.sin(theta), (i) => relief(i, j) * Math.cos(theta)));
+      else {
+        const c = conePoint(R, thetaP!, theta);
+        starts.push(ring((i) => c.rho + thickness[j * nU + i] * mRho, (i) => c.z + thickness[j * nU + i] * mZ));
+      }
+    }
+    return starts;
+  };
+  const pointedSmooth = (): number[] => {
+    const starts: number[] = [];
+    for (let j = 0; j <= kS; j++) {
+      const theta = g.smoothStart + ((thetaP! - g.smoothStart) * j) / kS;
+      starts.push(ring(() => R * Math.sin(theta), () => R * Math.cos(theta)));
+    }
+    starts.push(pole(-R / sinK));
+    return starts;
+  };
 
   const slotted = g.slots.length > 0;
   // DM-38 v1.14: in both rings at z_a, the points on a slot's column lines are raised into a V; the triangles stay.
@@ -927,12 +1158,12 @@ function domeMesh(s: DomeSettings, g: DomeGeometry, thickness: Float64Array, phi
   // The slots' top ring, at z_b; slots that begin at the lip's bottom take o2 as their top (DM-101).
   const o3 = slotted ? (g.slotsAtLip ? o2 : ring(() => g.neck / 2, () => g.zB)) : -1;
   const o4 = slotted ? ring(() => g.neck / 2, (i) => g.zA + rise[i]) : -1;
-  const outerFace = g.outside ? face(nV, g.reliefStart, relief) : face(kS, g.smoothStart, smooth);
+  const outerFace = thetaP !== null ? pointedRelief() : g.outside ? face(nV, g.reliefStart, relief) : face(kS, g.smoothStart, smooth);
   // Inner side, top down.
   const i0 = ring(() => g.bore / 2, () => g.zTop);
   const i1 = slotted ? ring(() => g.bore / 2, () => g.zB) : -1;
   const i2 = slotted ? ring(() => g.bore / 2, (i) => g.zA + rise[i]) : -1;
-  const innerFace = g.outside ? face(kS, g.smoothStart, smooth) : face(nV, g.reliefStart, relief);
+  const innerFace = thetaP !== null ? pointedSmooth() : g.outside ? face(kS, g.smoothStart, smooth) : face(nV, g.reliefStart, relief);
   if (w !== positions.length) throw new Error('dome point count mismatch');
   // DM-38: the column intervals (i, i + 1) inside a slot get no wall between z_a and z_b.
   const inSlot = new Uint8Array(nU);

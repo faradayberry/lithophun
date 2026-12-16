@@ -12,6 +12,7 @@ import { buildCylinder } from '../src/cylinder.js';
 import { failsRun, jobTimeLimitMs, randomJob } from '../src/random-jobs.js';
 import type { Mesh } from '../src/mesh.js';
 import type { Rgba8 } from '../src/png.js';
+import { squareUnion } from './join-compare.js';
 
 const mesh = (points: number[][], triangles: number[][]): Mesh => ({ positions: Float64Array.from(points.flat()), indices: Uint32Array.from(triangles.flat()) });
 
@@ -134,11 +135,10 @@ async function observed(build: () => Promise<unknown>): Promise<{ raw: Mesh; cle
 }
 
 test('KT-02: in each job that left zero-area triangles, every cleaned point is a point of the kernel\'s result, the volume is kept to one part in a million, and KC-05 changes no count', async () => {
-  // The jobs were found with the earlier seeds, in the union of the whole panel: both are kept for this
-  // (BJ-10; BT-02).
+  // The jobs were found with the earlier seeds (BJ-10), in the union of the whole panel as it was then: squareUnion.
   for (const index of [27, 69, 70, 152, 193]) {
     const job = randomJob('nightlight', 777, index, 1.0, 'd05');
-    const unions = await observed(() => buildNightlight(job.photo, job.settings as never, 'whole'));
+    const unions = await observed(() => squareUnion(job.photo, job.settings));
     assert.equal(unions.length, 1, `job ${index}`);
     const { raw, cleaned } = unions[0];
     assert.ok(cleaned.merged > 0 && cleaned.dropped > 0, `job ${index}: something to clean`);

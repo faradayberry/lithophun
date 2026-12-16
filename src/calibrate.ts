@@ -62,8 +62,8 @@ export function stripPhoto(image: Rgba8, colour = false): StripPhoto {
   return rgb ? { width, height, y, peak, scale: 1, rgb, rgb8 } : { width, height, y, peak, scale: 1 };
 }
 
-/** For each output pixel along one side, the source pixels it covers and how much of each. */
-function coverage(source: number, out: number): { from: number; weights: Float64Array; total: number }[] {
+/** For each output pixel along one side, the source pixels it covers and how much of each. LB-10 scales the kept copy with it too. */
+export function coverage(source: number, out: number): { from: number; weights: Float64Array; total: number }[] {
   const step = source / out;
   const list: { from: number; weights: Float64Array; total: number }[] = [];
   for (let i = 0; i < out; i++) {
@@ -327,6 +327,9 @@ export interface StepReading {
   kept: boolean;
 }
 
+/** The rule a reading is refused under: FC-35, a case of FC-38, or I-15. */
+export type RefusalCase = 'FC-35' | 'a' | 'b' | 'c' | 'd' | 'I-15';
+
 export interface StripReading {
   /** Where the strip's corners (0, 0), (120, 0), (120, 25) and (0, 25) are in the photo, after FC-33. */
   corners: [Pt, Pt, Pt, Pt];
@@ -337,6 +340,8 @@ export interface StripReading {
   side: 'A' | 'B' | null;
   /** FC-35 and FC-38: every reason the reading is refused. Empty when it is accepted. */
   refusals: string[];
+  /** What each refusal is refused under, in the same order (LB-12, LB-41 (e) leave out FC-38 (a)). */
+  cases: RefusalCase[];
   /** FC-38 and FC-39: the side used alone, a flattened tail left out, the thickest step under 0.01, the screen close to clipping. */
   warnings: string[];
   /** FC-40: the pairs (0.4 · n, T_n) of the steps kept, T to 6 decimals (FC-43), when the reading is accepted. */
@@ -376,8 +381,13 @@ export function readStrip(photo: StripPhoto, clicks: readonly Pt[]): StripReadin
   const q = orderCorners(clicks);
   const strip: Pt[] = [[0, 0], [STRIP_LENGTH, 0], [STRIP_LENGTH, STRIP_HEIGHT], [0, STRIP_HEIGHT]];
   const refusals: string[] = [];
+  const cases: RefusalCase[] = [];
+  const refuse = (under: RefusalCase, text: string) => {
+    refusals.push(text);
+    cases.push(under);
+  };
   const tooFew = (what: string, box: BoxValue) => {
-    if (box.pixels < MIN_BOX_PIXELS) refusals.push(`FC-35: ${what} holds ${box.pixels} pixels, under ${MIN_BOX_PIXELS}: it falls outside the photo, or the camera was too far away`);
+    if (box.pixels < MIN_BOX_PIXELS) refuse('FC-35', `FC-35: ${what} holds ${box.pixels} pixels, under ${MIN_BOX_PIXELS}: it falls outside the photo, or the camera was too far away`);
   };
   // FC-32: the strip's corners (0, 0), (120, 0), (120, 25), (0, 25) go to q[order[0..3]].
   let order = [0, 1, 2, 3];
@@ -440,7 +450,8 @@ export function readStrip(photo: StripPhoto, clicks: readonly Pt[]): StripReadin
     const clipping = references.filter((box) => box.clipped > 0.01 * box.pixels);
     if (clipping.length > 0) {
       const worst = clipping.reduce((w, box) => (box.clipped / box.pixels > w.clipped / w.pixels ? box : w));
-      refusals.push(
+      refuse(
+        'a',
         `FC-38: the screen is clipped in the photo. In ${clipping.length} reference ${clipping.length === 1 ? 'box' : 'boxes'}, more than 1% of the pixels have a channel value of 255 ` +
           `(the most, ${pct(worst.clipped / worst.pixels)}, in box ${worst.kind} of step ${worst.step}). Lower the exposure and take the photo again.`,
       );
@@ -459,7 +470,7 @@ export function readStrip(photo: StripPhoto, clicks: readonly Pt[]): StripReadin
     if ('fails' in tail) {
       for (const n of tail.fails) {
         const s = steps[n - 1], prev = steps[n - 2];
-        refusals.push(`FC-38: step ${s.step} is not darker than step ${prev.step} (T ${s.T.toFixed(4)} against ${prev.T.toFixed(4)}). Check the corners and stray light.`);
+        refuse('c', `FC-38: step ${s.step} is not darker than step ${prev.step} (T ${s.T.toFixed(4)} against ${prev.T.toFixed(4)}). Check the corners and stray light.`);
       }
     } else if (tail.kept < STRIP_STEPS) {
       for (const s of steps.slice(tail.kept)) s.kept = false;
@@ -471,20 +482,20 @@ export function readStrip(photo: StripPhoto, clicks: readonly Pt[]): StripReadin
     const kept = steps.filter((s) => s.kept);
     for (const s of kept) {
       // FC-38 (b): a step as bright as the clear screen.
-      if (s.T >= 1) refusals.push(`FC-38: step ${s.step} is as bright as the clear screen (T ${s.T.toFixed(3)}).`);
+      if (s.T >= 1) refuse('b', `FC-38: step ${s.step} is as bright as the clear screen (T ${s.T.toFixed(3)}).`);
     }
     if (!covered) {
       for (const s of kept) {
         // FC-38 (d): with no side covered (FC-39), the two reference boxes disagree.
         const larger = Math.max(s.yA, s.yB);
         if (Math.abs(s.yA - s.yB) > 0.3 * larger) {
-          refusals.push(`FC-38: for step ${s.step}, reference boxes A and B differ by ${pct(Math.abs(s.yA - s.yB) / larger)} of the larger (Y ${s.yA.toFixed(4)} and ${s.yB.toFixed(4)}). A reference box may lie off the clear screen.`);
+          refuse('d', `FC-38: for step ${s.step}, reference boxes A and B differ by ${pct(Math.abs(s.yA - s.yB) / larger)} of the larger (Y ${s.yA.toFixed(4)} and ${s.yB.toFixed(4)}). A reference box may lie off the clear screen.`);
         }
       }
     }
     // I-15: a stored profile's T lies over 0, which FC-40 needs once T is written to 6 decimals.
     for (const s of kept) {
-      if (round6(s.T) <= 0) refusals.push(`I-15: step ${s.step} lets no light through in the photo (T ${s.T.toExponential(2)}). Raise the exposure and take the photo again.`);
+      if (round6(s.T) <= 0) refuse('I-15', `I-15: step ${s.step} lets no light through in the photo (T ${s.T.toExponential(2)}). Raise the exposure and take the photo again.`);
     }
     const thickest = kept[kept.length - 1];
     if (refusals.length === 0 && thickest.T < 0.01) {
@@ -494,5 +505,5 @@ export function readStrip(photo: StripPhoto, clicks: readonly Pt[]): StripReadin
   if (nearClipping) warnings.push(refusals.length === 0 ? `${nearClipping} The reading is still accepted.` : nearClipping);
   // FC-40: the steps kept.
   const points = refusals.length === 0 ? steps.filter((s) => s.kept).map((s) => [s.t, round6(s.T)] as [number, number]) : null;
-  return { corners, boxes, steps, side, refusals, warnings, points };
+  return { corners, boxes, steps, side, refusals, cases, warnings, points };
 }

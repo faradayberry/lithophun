@@ -1,5 +1,6 @@
-// The colour panel: CT-01 to CT-06, CT-09,
-// CT-11 and CO-33's accuracy. CT-12 is in colour-ct12.test.ts.
+// The colour panel: CT-01 to CT-06, CT-09 to
+// CT-11 and CO-33's accuracy. CT-12 is in colour-ct12.test.ts, and CT-13 to
+// CT-16, the fine lines, are in colour-lines.test.ts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import {
   checkTrio, DEFAULT_SLOTS, deltaE, oklab, oklabInverse, slotProfile, whiteProfile,
   colourProfileFileText, parseColourProfileFile, pickedProfileSpec, type SlotSpec,
 } from '../src/colour.js';
-import { makeStack, objective, separate, stackLab, targetOf, layerLimits, roundToLayers } from '../src/separation.js';
+import { makeStack, objective, separate, stackLab, targetOf, layerLimits, wholeLayers } from '../src/separation.js';
 import { buildColourPanel, COLOUR_PANEL_DEFAULTS, bodyTriangles } from '../src/colour-panel.js';
 import { buildColourStrip } from '../src/colour-strip.js';
 import { validate } from '../src/validate.js';
@@ -18,10 +19,10 @@ import { exportColourPanel, bodyFileName } from '../src/export.js';
 import { MemorySink } from '../src/sink.js';
 import { Refusal } from '../src/refusal.js';
 import type { Rgba8 } from '../src/png.js';
-import { previewColourPanel } from '../src/preview-mesh.js';
+import { PREVIEW_DIVISIONS, previewColourPanel, PRINT_DIVISIONS } from '../src/preview-mesh.js';
 import { colourSets, lampColourAt, lampGain, lampLight, lampPosition, LIGHTING_DEFAULTS, previewColours, smoothPoint } from '../src/preview-light.js';
 import { curveT } from '../src/colour.js';
-import { enc } from '../src/photo.js';
+import { dec, enc } from '../src/photo.js';
 
 function rng(seed: number): () => number {
   let s = seed >>> 0;
@@ -185,8 +186,11 @@ test('CT-05: a neutral grey ramp keeps every colour body at h, and the white bod
     for (let k = 0; k < 3; k++) assert.ok(Math.abs(sep.t[k] - 0.08) < 1e-6, `grey ${v}: body ${k + 1} is ${sep.t[k]} mm`);
     assert.ok(sep.t[3] <= last + 1e-12, `grey ${v}: the white body thickens`);
     last = sep.t[3];
-    roundToLayers(sep.t, 0.08, limits, layers);
-    assert.deepEqual([layers[0], layers[1], layers[2]], [1, 1, 1]);
+    // CO-34: on every line of the print.
+    for (const offset of [7 / 8, 3 / 8, 5 / 8, 1 / 8]) {
+      wholeLayers(sep.t, 0.08, limits, offset, layers);
+      assert.deepEqual([layers[0], layers[1], layers[2]], [1, 1, 1], `grey ${v}, offset ${offset}`);
+    }
   }
   // OKLab gives a neutral grey b ≈ 3·10⁻⁸ rather than 0 (CO-04's rounded constants), so the ends are met to 10⁻⁵ mm.
   assert.ok(Math.abs(separate(stack, targetOf(stack, 0, 0, 0, 1)).t[3] - 3.0) < 1e-5, 'black takes the white body to t_max');
@@ -356,54 +360,67 @@ test('CT-11: seen from below Z = 0, looking up at the bed side, the photo reads 
   assert.ok(checked > 1000);
 });
 
-test('CT-10: the lit preview of a photo of one colour draws every sample with g · L · r(t) · S within one 8-bit step', () => {
+test('CT-10: the lit preview of a photo of one colour, with Print pitch off and on, draws every sample with g · L · r(t) · S within one 8-bit step', () => {
   const w = 30, hgt = 20;
   const data = new Uint8Array(w * hgt * 4);
   for (let p = 0; p < w * hgt; p++) data.set([192, 128, 64, 255], 4 * p);
   const photo: Rgba8 = { width: w, height: hgt, data };
   const settings = { width: 40, pitch: 0.8 };
-  const pv = previewColourPanel(photo, settings);
-  const model = buildColourPanel(photo, settings); // the same grid: the preview pitch is max(p, side / 1024) = p here
-  assert.equal(pv.pitch, 0.8);
+  const model = buildColourPanel(photo, settings); // both previews' grid too: max(p, side / 1024) is p here
   const { nU, nV } = model;
   const cols = nU + 1, count = cols * (nV + 1);
-  // PM-01: one grid of the samples, the white side's; the picture side is drawn from its points, with their colours.
-  assert.equal(pv.samples, count);
-  assert.equal(pv.smooth!.cols * pv.smooth!.rows, count);
-  // The photo is one colour, so every photo sample has the same thicknesses.
-  const first = model.inPhoto.indexOf(1);
-  for (let k = 0; k < count; k++) if (model.inPhoto[k]) for (let b = 0; b < 4; b++) assert.equal(model.layers[4 * k + b], model.layers[4 * first + b]);
-  // r(t) worked out here from the profiles themselves (CO-03).
-  const profiles = [...builtins(), whiteProfile(undefined)];
   const h = 0.08, minimum = [h, h, h, model.settings.tMin];
-  const rOf = (k: number) => [0, 1, 2].map((c) => profiles.reduce((acc, p, b) => acc * (curveT(p.channels[c], model.layers[4 * k + b] * h) / curveT(p.channels[c], minimum[b])), 1));
-  for (const level of [5, 7]) {
-    const lighting = { ...LIGHTING_DEFAULTS, level, lampTemperature: 4000, socketShade: 60 };
-    const S = lampLight(pv, lighting).S;
-    const sets = colourSets(pv, lighting, S);
-    assert.deepEqual(sets.main, previewColours(pv, lighting, S));
-    const g = lampGain(level);
-    const L = lampColourAt(lighting.lampTemperature); // LK-02, which the colour panel uses too (LT-01 checks it)
-    // S worked out here (PV-31, CO-36): the lamp on the centre line, 50 mm behind the panel's back, shining every way.
-    const W = model.settings.width, H = model.settings.height, D = model.depth;
-    const lamp = [W / 2, D + 50, H / 2];
-    const litPoint = (k: number) => [W - ((k % cols) * W) / nU, model.interfaces[3][k] * h, H - (Math.floor(k / cols) * H) / nV];
-    let dMin = Infinity;
-    for (let k = 0; k < count; k++) dMin = Math.min(dMin, Math.hypot(...litPoint(k).map((v, a) => lamp[a] - v)));
-    // Each sample on both faces: the grid's vertex k, and the picture side's point k drawn from it.
-    for (const [face, colours] of [['white side', sets.main], ['picture side', sets.smooth!]] as const) {
-      for (let k = 0; k < count; k++) {
-        const p = litPoint(k);
-        const d = Math.hypot(...p.map((x, a) => lamp[a] - x));
-        const s = (dMin / d) ** 2 * Math.max(0, (lamp[1] - p[1]) / d);
-        const r = rOf(k);
-        for (let c = 0; c < 3; c++) {
-          const expected = 255 * enc(Math.min(1, g * L[c] * r[c] * s));
-          assert.ok(Math.abs(colours[3 * k + c] - expected) <= 1, `${face}, sample ${k}, channel ${c}: drawn ${colours[3 * k + c]}, expected ${expected.toFixed(2)}`);
+  // CO-35's t. With Print pitch off, a photo sample's is what separation gives the photo's one colour; with it on, the
+  // whole layers that print there. A border sample's is CO-17's whole layers either way.
+  const stack = defaultStack();
+  const separated = separate(stack, targetOf(stack, dec(192 / 255), dec(128 / 255), dec(64 / 255), 1)).t;
+  const printed = (k: number, b: number) => model.layers[4 * k + b] * h;
+  const modes: [string, number, (k: number, b: number) => number][] = [
+    ['Print pitch off', PREVIEW_DIVISIONS, (k, b) => (model.inPhoto[k] ? separated[b] : printed(k, b))],
+    ['Print pitch on', PRINT_DIVISIONS, printed],
+  ];
+  const profiles = [...builtins(), whiteProfile(undefined)];
+  const drawn: Uint8Array[] = [];
+  for (const [mode, divisions, t] of modes) {
+    const pv = previewColourPanel(photo, settings, divisions);
+    assert.equal(pv.pitch, 0.8, mode);
+    // PM-01: one grid of the samples, the white side's; the picture side is drawn from its points, with their colours.
+    assert.equal(pv.samples, count);
+    assert.equal(pv.smooth!.cols * pv.smooth!.rows, count);
+    // r(t) worked out here from the profiles themselves (CO-03), and each sample's depth, the sum of its four t.
+    const rOf = (k: number) => [0, 1, 2].map((c) => profiles.reduce((acc, p, b) => acc * (curveT(p.channels[c], t(k, b)) / curveT(p.channels[c], minimum[b])), 1));
+    const depth = Float64Array.from({ length: count }, (_, k) => t(k, 0) + t(k, 1) + t(k, 2) + t(k, 3));
+    for (const level of [5, 7]) {
+      const lighting = { ...LIGHTING_DEFAULTS, level, lampTemperature: 4000, socketShade: 60 };
+      const S = lampLight(pv, lighting).S;
+      const sets = colourSets(pv, lighting, S);
+      assert.deepEqual(sets.main, previewColours(pv, lighting, S));
+      const g = lampGain(level);
+      const L = lampColourAt(lighting.lampTemperature); // LK-02, which the colour panel uses too (LT-01 checks it)
+      // S worked out here (PV-31, CO-36): the lamp on the centre line, 50 mm behind the panel's back, shining every way.
+      const W = model.settings.width, H = model.settings.height, D = depth.reduce((a, b) => Math.max(a, b));
+      const lamp = [W / 2, D + 50, H / 2];
+      const litPoint = (k: number) => [W - ((k % cols) * W) / nU, depth[k], H - (Math.floor(k / cols) * H) / nV];
+      let dMin = Infinity;
+      for (let k = 0; k < count; k++) dMin = Math.min(dMin, Math.hypot(...litPoint(k).map((v, a) => lamp[a] - v)));
+      // Each sample on both faces: the grid's vertex k, and the picture side's point k drawn from it.
+      for (const [face, colours] of [['white side', sets.main], ['picture side', sets.smooth!]] as const) {
+        for (let k = 0; k < count; k++) {
+          const p = litPoint(k);
+          const d = Math.hypot(...p.map((x, a) => lamp[a] - x));
+          const s = (dMin / d) ** 2 * Math.max(0, (lamp[1] - p[1]) / d);
+          const r = rOf(k);
+          for (let c = 0; c < 3; c++) {
+            const expected = 255 * enc(Math.min(1, g * L[c] * r[c] * s));
+            assert.ok(Math.abs(colours[3 * k + c] - expected) <= 1, `${mode}, ${face}, sample ${k}, channel ${c}: drawn ${colours[3 * k + c]}, expected ${expected.toFixed(2)}`);
+          }
         }
       }
+      drawn.push(sets.smooth!);
     }
   }
+  // The two modes are told apart: some photo sample's colour differs between them by more than the step allowed above.
+  for (const level of [0, 1]) assert.ok(drawn[level].some((v, at) => model.inPhoto[Math.floor(at / 3)] === 1 && Math.abs(v - drawn[2 + level][at]) > 2), 'blended and printed colours differ');
 });
 
 test('CO-35, PV-40: the preview stands the panel up with the picture toward the Front viewer, reading correctly', () => {
@@ -419,7 +436,7 @@ test('CO-35, PV-40: the preview stands the panel up with the picture toward the 
   const W = 60, H = pv.boundsMax[2];
   let checked = 0;
   for (let v = 0; v < pv.samples; v++) {
-    const [X, Y, Z] = smoothPoint(face, v % face.cols, Math.floor(v / face.cols));
+    const [X, Y, Z] = smoothPoint(face, v % face.cols, Math.floor(v / face.cols), pv.positions);
     if (Y !== 0 || Math.abs(X - W / 2) < 2 || Math.abs(Z - H / 2) < 2) continue; // the picture face, away from the quarter's edges
     // Seen from the front (looking along +Y, +X to the right), the photo's top-left quarter is at small X and large Z.
     // CO-31 scales the photo's chroma by 1 − L_d (about 0.24 here), so the red is pale: (248, 218, 206) against grey (223, 223, 223).

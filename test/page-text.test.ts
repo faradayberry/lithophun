@@ -35,7 +35,7 @@ import { decodePng, type Rgba8 } from '../src/png.js';
 import { Refusal } from '../src/refusal.js';
 
 interface SiteFiles {
-  pageText(root: string, name: string): string;
+  pageText(root: string, name: string, heldBack?: boolean): string;
   galleryPictures(root: string): string[];
 }
 const site = (await import(new URL('../../tools/site-files.mjs', import.meta.url).href)) as SiteFiles;
@@ -96,7 +96,7 @@ test('RC-05: text the user typed or chose is shown as it is, even where it looks
     'Job DA-32: cylinder, diameter 80 mm',
     'Ready to export DA-32-dome. The validator passed.',
     'Wrote out/DA-32-dome.3mf (1,234 bytes)',
-    'Saved as "WR-31 white" and chosen as the filament profile, under Filament.',
+    'Saved as "WR-31 white", and now in use. Find it under Saved filament profiles.',
     'Checking 2,438,240 triangles… (job DA-32-dome)',
   ]) assert.equal(plain(text), text);
 });
@@ -256,8 +256,11 @@ test('RT-01: the device check\'s results, with jobs that failed on a rule, hold 
 
 test('RT-01: the pages, their labels, names and tooltips, the Licences page and the read-me hold no ID', async () => {
   for (const name of ['index.html', 'check.html', 'gallery.html', 'about.html', 'licenses.html', '404.html']) {
-    const page = site.pageText('.', name).replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
-    noId(page, name);
+    // Each page as it reads with color held back, and with color on (WR-86).
+    for (const heldBack of [true, false]) {
+      const page = site.pageText('.', name, heldBack).replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+      noId(page, name);
+    }
   }
   // WR-83: the words in the gallery's pictures, which are SVG.
   for (const name of site.galleryPictures('.')) noId(new TextDecoder().decode(await readFile(`web/${name}`)).replace(/<!--[\s\S]*?-->/g, ''), name);

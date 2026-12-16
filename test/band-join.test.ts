@@ -3,7 +3,9 @@
 // needs a browser (run by hand); BT-09 is the full run (tools/random-full.mjs).
 // BT-06's and BT-07's expected hashes were taken from the build at commit
 // a1dd83f, before any band join code, with the photo and settings below
-// (LITHOPHUN_PRINT_BJ=1 prints them).
+// (LITHOPHUN_PRINT_BJ=1 prints them). NA-14 and NA-17's draws, for the
+// nightlight shade's round corners, are here too, with "before" at commit
+// acf7740, and EA-08's files, with "before" at commit 9523489.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 import { buildCylinder } from '../src/cylinder.js';
-import { buildNightlight } from '../src/nightlight.js';
+import { buildNightlight, nightlightSamples, seamGroove } from '../src/nightlight.js';
 import { buildDome } from '../src/dome.js';
 import { buildColourPanel } from '../src/colour-panel.js';
 import { buildStrip, STRIP_JOB } from '../src/strip.js';
@@ -80,11 +82,13 @@ async function unitedFreeExports(): Promise<Record<string, string>> {
   return hashes;
 }
 
-/** BT-06: each fixed test's settings and photo, as one hash per job. */
+/** BT-06: each fixed test's settings and photo, as one hash per job; the corner radius aside, which came later (NL-46). */
 function fixedJobDraws(): string[] {
   return FIXED_JOBS.map((fixed) => {
     const job = randomJob(fixed.shape, fixed.seed, fixed.index, fixed.minPitch, fixed.generator);
-    const drawn = JSON.stringify({ settings: job.settings, width: job.photo.width, height: job.photo.height, photo: sha256(job.photo.data) });
+    const { cornerRadius, ...settings } = job.settings;
+    assert.equal(cornerRadius !== undefined, fixed.shape === 'nightlight');
+    const drawn = JSON.stringify({ settings, width: job.photo.width, height: job.photo.height, photo: sha256(job.photo.data) });
     return `${fixed.shape} ${fixed.seed}/${fixed.index} ${sha256(drawn)}`;
   });
 }
@@ -133,11 +137,16 @@ const BT06_EXPECTED: string[] = [
 // its size, header, count and points; the colour panel's zip, which compresses
 // its four STLs, changes size with them. The strips' points are 32-bit floats
 // already, so their files do not change.
+// The colour panel's two files taken again for its fine lines (CO-34 of colour
+// panel v1.1): the same triangles, and only the heights of the points inside
+// the photo changed. Every other file is the same.
 const BT07_EXPECTED: Record<string, string> = {
-  'bt07-colour-panel.3mf': '4944332 e62900a9c8dfcf96d7b20876cb7de38bb4be0c1ce69958dd64ef9bd4a30de1fc',
-  'bt07-colour-panel.stl-zip': '4460707 311238db97d1ec5d006089761c8db60592700153011ecb05d6b6b3277c40f2e1',
-  'bt07-cylinder-no-fitter.3mf': '12937436 063f26238ab049552d04a3cce34f9b744133cd7eb36f703899f3090ab7db6ec5',
-  'bt07-cylinder-no-fitter.stl': '63227184 281d936d5171334beccc2823ec1884e39a9926ace595960b69623ac9fa1b9319',
+  'bt07-colour-panel.3mf': '4938611 20bc57a8ee2aded5750ad548d51eb56efec89d55d2007d67abf1cddae47e15c2',
+  'bt07-colour-panel.stl-zip': '4491631 fe96f3939e613ff2eb20c3a8ec72c0a0f3620bf3d8da5887d9d96d4f2c82c999',
+  // The cylinder's, taken again once for its picture edges and seam grooves (CE-01 to CE-05), with as many points and
+  // triangles as before. test/cylinder-edges.test.ts checks what changed against commit 9523489, which still had a1dd83f's files.
+  'bt07-cylinder-no-fitter.3mf': '12934850 9fe43ff494b92886efe61659a82f52b18885b8b6aaecc4bcaa696ea0cf3e05cf',
+  'bt07-cylinder-no-fitter.stl': '63227184 101fb72f3888f28ed31065ae5754d0a6af5aada82e8a1079526efd15428b3a54',
   // The dome's defaults of 7 Dec 2026 (DM-70 to DM-75). For the same sizes the builder gives the same bytes as at a7e770e.
   // Taken again once for the slots that run the whole neck (DM-26, DM-101, DM-102, DA-31): version 1.11's file with
   // the sphere and its relief the same, and the slots from the lip's bottom. Taken again once more for the V at each
@@ -156,6 +165,30 @@ test('BT-06: every fixed test of WR-60 draws the same settings as before the new
   const got = fixedJobDraws();
   if (process.env.LITHOPHUN_PRINT_BJ) console.log(JSON.stringify(got, null, 2));
   assert.deepEqual(got, BT06_EXPECTED);
+});
+
+test('NL-46, NA-17: a nightlight job draws its corner radius last, evenly from 0 to 12 mm, and everything else as before', () => {
+  const drawn: string[] = [];
+  const tenths = new Array<number>(10).fill(0);
+  for (let index = 0; index < 1050; index++) {
+    const job = randomJob('nightlight', 1, index, index < 1000 ? 1.0 : null);
+    const { cornerRadius, ...settings } = job.settings;
+    const radius = cornerRadius as number;
+    assert.ok(radius >= 0 && radius <= 12, `job ${index}: ${radius}`);
+    tenths[Math.min(9, Math.floor(radius / 1.2))]++;
+    drawn.push(JSON.stringify({ settings, width: job.photo.width, height: job.photo.height, photo: sha256(job.photo.data) }));
+  }
+  assert.equal(sha256(drawn.join('\n')), '7c1e5571f0186a4f36a439dd20f687d615eeff78b7e4a35de2ba275ba5a1008b', "acf7740's own draws of seed 1's jobs");
+  assert.ok(Math.min(...tenths) >= 60 && Math.max(...tenths) <= 150, `the radii by tenths of the range: ${tenths.join(', ')}`);
+});
+
+test("EA-08: the nightlight shade exports the same bytes as before the cylinder's picture edges; the dome, the color panel and the strips are BT-07's", { timeout: 600000 }, async () => {
+  const m = await buildNightlight(photo(96, 72), {});
+  const files = await filesOf(m.mesh, m.thickness, m.settings.tMin, 'ea08-nightlight');
+  assert.deepEqual(Object.fromEntries(Object.entries(files).map(([name, b]) => [name, `${b.length} ${sha256(b)}`])), {
+    'ea08-nightlight.3mf': '1671831 c9289bb870a7d5b1df8b0da298d5fff0b4e415ceed5cbee2889963574ab8ebdc',
+    'ea08-nightlight.stl': '11536684 3bd75379e1045a9e883dcb0c32b606e2746a58ab9636df498c62ce7d30c509b4',
+  });
 });
 
 test('BT-07: every shape and strip without a kernel union exports the same bytes as before the band join', { timeout: 600000 }, async () => {
@@ -180,12 +213,33 @@ const BT02_JOBS: { name: string; shape: 'cylinder' | 'nightlight'; photo: () => 
   { name: 'NA-01, the shade at its defaults', shape: 'nightlight', photo: async () => grey(300, 400), settings: {} },
   { name: 'NA-04, ring clip', shape: 'nightlight', photo: async () => grey(300, 400), settings: { clip: 'ring' } },
   { name: 'NA-07, P1 at the defaults', shape: 'nightlight', photo: async () => decodePng(await readFile(P1), inflateSync), settings: {} },
+  { name: 'NA-12, P1 with square corners', shape: 'nightlight', photo: async () => decodePng(await readFile(P1), inflateSync), settings: { cornerRadius: 0 } },
+  { name: 'a corner radius of 5 mm at 30 × 80 mm, the plate as wide as the corners leave it', shape: 'nightlight', photo: async () => grey(300, 400), settings: { cornerRadius: 5, width: 30, baseDiameter: 40, standoff: 40 } },
 ];
+
+/** NL-35: jobs whose corners' curve crosses the cut; the last by its grid's line only, the curve itself ending below. */
+const NA14_JOBS: { name: string; settings: Record<string, unknown> }[] = [
+  { name: 'corner radius 12 mm at the other defaults', settings: { cornerRadius: 12 } },
+  { name: 'corner radius 12 mm, clip and web 0.8 mm high', settings: { cornerRadius: 12, clipHeight: 0.8, webHeight: 0.8 } },
+  { name: 'the same at a pitch of 1.5 mm', settings: { cornerRadius: 12, clipHeight: 0.8, webHeight: 0.8, pitch: 1.5 } },
+  { name: 'corner radius 0.996 mm at a pitch of 2.146 mm', settings: { cornerRadius: 0.996, clipHeight: 2.069, webHeight: 1, pitch: 2.146, width: 47.9, height: 78.1 } },
+];
+
+for (const job of NA14_JOBS) {
+  test(`NA-14, BT-02: the corners' curve across the cut, ${job.name}: the band join against its own wall united in one piece`, { timeout: 600000 }, async () => {
+    const c = await compareJoin('nightlight', grey(300, 400), job.settings);
+    assert.ok(seamGroove(nightlightSamples(grey(300, 400), job.settings)), 'the seam groove is in both bodies');
+    assert.ok(c.curveAtCut, JSON.stringify(c));
+    assert.equal(joinComparisonFails(c), null, JSON.stringify(c));
+  });
+}
 
 for (const job of BT02_JOBS) {
   test(`BT-02: ${job.name}: the band join against the earlier whole union`, { timeout: 600000 }, async () => {
-    const c = await compareJoin(job.shape, await job.photo(), job.settings);
-    assert.ok(!c.photoAtCut, "at the default pitch upper part B's lowest grid row is a border row");
+    const image = await job.photo();
+    const c = await compareJoin(job.shape, image, job.settings);
+    if (job.shape === 'nightlight') assert.ok(seamGroove(nightlightSamples(image, job.settings)), 'NA-14: the seam groove is in both bodies');
+    assert.ok(!c.photoAtCut && !c.curveAtCut, "at the default pitch upper part B's lowest grid row is a border row, and the shade's corners end below the cut");
     assert.equal(joinComparisonFails(c), null, JSON.stringify(c));
     assert.ok(Math.abs(c.volumeWhole) <= 1e-5 && c.boxWhole <= 1e-3, JSON.stringify(c));
   });

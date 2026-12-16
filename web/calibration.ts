@@ -1,11 +1,15 @@
 // The page's filament calibration: the strip's
 // export (FC-10, FC-14), the steps for photographing it (FC-20), the photo
 // with its four corners and 36 boxes (FC-30 to FC-38), the values, and saving
-// the measured profile (FC-40, FC-41). Every number comes from the core
-// functions the tests run; this file only shows them and takes the clicks.
+// the measured profile (FC-40, FC-41), with a copy of its photo (LB-10, LB-11).
+// Every number comes from the core functions the tests run; this file only
+// shows them, takes the clicks and has the browser write the copy's JPEG.
 // Calibrate a filament opens it in the middle of the page, in place of the
-// preview, and Close brings the preview back (UI-11, TB-11).
+// preview, and Close brings back what was there (UI-11, TB-11, SF-02). Add
+// photo on a saved profile's card opens it adding the photo to that profile
+// (LB-28, LB-29).
 
+import { addButtonText, addingLine, COMPARED_HEADS, comparedCells, goneText, NO_JPEG, photoFit, STORAGE_FULL, unfitText, type PhotoTarget } from '../src/add-photo.js';
 import { buildStrip, PHOTO_STEPS, STRIP_JOB, STRIP_NOTE } from '../src/strip.js';
 import { buildColourStrip, COLOUR_STRIP_JOB, colourStripNote } from '../src/colour-strip.js';
 import { hexOf, type ColourProfileSpec } from '../src/colour.js';
@@ -15,11 +19,13 @@ import { readStrip, stripPhoto, type Pt, type StripPhoto, type StripReading } fr
 import { validate } from '../src/validate.js';
 import { checkSelfIntersection } from '../src/selfintersect.js';
 import { exportFileName, exportMesh, ExportRefused, type ExportFormat } from '../src/export.js';
-import { lightRatio, lightRatioText, profileFrom, type StoredProfileSpec } from '../src/profile.js';
+import { COPY_QUALITY, jpegAddress, photoCopy } from '../src/library.js';
+import { lightRatio, lightRatioText, profileFrom, type ProfilePhoto, type StoredProfileSpec } from '../src/profile.js';
 import { defaultProfileName, isoDate } from '../src/tone-store.js';
 import { Refusal } from '../src/refusal.js';
 import { MemorySink } from '../src/sink.js';
 import { download, hasSavePicker, MIME, pickFile, saveText } from './save.js';
+import { focusFirst } from './middle.js';
 import { guideFileName, stripGuide } from '../src/print-guide.js';
 import { plain } from '../src/page-text.js';
 import { COLOR_HELD_BACK } from '../src/held-back.js';
@@ -27,14 +33,20 @@ import { COLOR_HELD_BACK } from '../src/held-back.js';
 export interface CalibrationHost {
   /** The Tone section's thickness range, for FC-41's light ratio. */
   range(): { tMin: number; tMax: number };
-  /** FC-41: saves a measured profile and chooses it; returns the name it was saved under. */
-  save(profile: StoredProfileSpec): string;
-  /** CO-63: saves a measured colour profile among the colour filaments' profiles; returns its name. */
+  /** FC-41: saves a measured profile, with its photo where there is one (LB-13), and chooses it; returns what to say of it (SF-32, LB-14, LB-15). */
+  save(profile: StoredProfileSpec & Partial<ProfilePhoto>): string;
+  /** CO-63: saves a measured colour profile among the colour filaments' profiles; returns what to say of it. */
   saveColour(profile: ColourProfileSpec): string;
   /** CO-09: the colour panel's layer height, for the colour strip (CO-60). */
   layerHeight(): number;
-  /** UI-11, TB-11: shows the calibration in the middle of the page instead of the preview, or goes back to the preview. */
+  /** UI-11, TB-11, SF-02: shows the calibration in the middle of the page, or goes back to what was there. */
   show(open: boolean): void;
+  /** LB-29 (a): the name now of the saved white profile that the photo is being added to; null if it is no longer saved. */
+  nameOf(target: PhotoTarget): string | null;
+  /** LB-29: adds the copy and its corners to that profile: its name, null if it is no longer saved, and whether the browser took the list with the photo in it (f). */
+  addPhoto(target: PhotoTarget, kept: ProfilePhoto): { name: string | null; added: boolean };
+  /** LB-29: the section in front, the profile's card with the form of LB-22, and the message that its photo was added. */
+  photoAdded(name: string): void;
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -53,6 +65,12 @@ let reading: StripReading | null = null;
 let readError: string | null = null;
 let dragging: number | null = null;
 let frame = 0;
+/** LB-28: the saved white profile that the photo is being added to, while it is. */
+let adding: PhotoTarget | null = null;
+/** LB-29: while Add the photo makes and reads the copy. */
+let working = false;
+/** SF-02, LB-28: gives the focus back to the button the calibration was opened from, once it closes. */
+let back: () => void = () => focusFirst($('cal-open'), $('saved-open-top'));
 
 export function initCalibration(h: CalibrationHost): void {
   host = h;
@@ -79,15 +97,20 @@ export function initCalibration(h: CalibrationHost): void {
     clicks = [];
     update();
   });
-  // TB-11: Calibrate a filament opens it in the middle of the page; Close brings the preview back.
-  $('cal-open').addEventListener('click', () => {
+  // TB-11, SF-03: Calibrate a filament opens it, from the Filament tab or from the saved profiles. SF-02: Close brings
+  // back what was under it, and gives the focus back to the button it was opened from.
+  const openFrom = (button: HTMLElement) => {
+    back = () => focusFirst(button, $('cal-open'), $('saved-open-top'));
     host.show(true);
     $('cal-close').focus();
-  });
+  };
+  $('cal-open').addEventListener('click', () => openFrom($('cal-open')));
+  $('saved-calibrate').addEventListener('click', () => openFrom($('saved-calibrate')));
   $('cal-close').addEventListener('click', () => {
     closeCalibration();
-    $('cal-open').focus();
+    back();
   });
+  $('cal-add-photo').addEventListener('click', () => void addThePhoto());
   // WR-76: the color strip is held back for now; a choice of it the browser restored goes back to the white strip.
   const colourChoice = document.querySelector<HTMLInputElement>('input[name="cal-kind"][value="colour"]')!;
   if (COLOR_HELD_BACK && colourChoice.checked) document.querySelector<HTMLInputElement>('input[name="cal-kind"][value="white"]')!.checked = true;
@@ -100,7 +123,7 @@ export function initCalibration(h: CalibrationHost): void {
     });
   }
   showStripKind();
-  $('cal-save').addEventListener('click', saveProfile);
+  $('cal-save').addEventListener('click', () => void saveProfile());
   const canvas = $<HTMLCanvasElement>('cal-canvas');
   canvas.addEventListener('pointerdown', pointerDown);
   canvas.addEventListener('pointermove', pointerMove);
@@ -109,7 +132,7 @@ export function initCalibration(h: CalibrationHost): void {
   new ResizeObserver(() => draw()).observe($('cal-stage'));
 }
 
-/** Back to the preview, dropping the photo and its reading; the same file can be chosen again. */
+/** Back to what was there, dropping the photo and its reading; the same file can be chosen again. LB-28: it no longer adds a photo. */
 function closeCalibration(): void {
   host.show(false);
   $('cal-reading').hidden = true;
@@ -117,6 +140,141 @@ function closeCalibration(): void {
   $('cal-photo-info').textContent = '';
   $('cal-saved').textContent = '';
   forgetPhoto();
+  stopAdding();
+  addSaid('');
+}
+
+/**
+ * LB-28: Add photo, or a photo chosen with its profile file (LB-18): the calibration opens in front, as Calibrate a
+ * filament opens it, with the white strip chosen and the photo in Strip photo, as if it had been chosen there, so any
+ * photo, corners and reading it held are gone. It is then adding the photo to the profile. Step 3 is at the top of its
+ * scrolling part, and the focus on Close; once it closes, `backTo` gives the focus to the button that opened it.
+ */
+export function addPhotoTo(target: PhotoTarget, file: File, backTo: () => void): void {
+  back = backTo;
+  adding = { name: target.name, points: target.points.map(([t, T]) => [t, T] as const) };
+  document.querySelector<HTMLInputElement>('input[name="cal-kind"][value="white"]')!.checked = true;
+  showStripKind();
+  forgetPhoto();
+  $('cal-reading').hidden = true;
+  $('cal-result').hidden = true;
+  $('cal-photo-info').textContent = '';
+  $('cal-saved').textContent = '';
+  addSaid('');
+  showAdding();
+  host.show(true);
+  $('cal-close').focus();
+  try {
+    const chosen = new DataTransfer();
+    chosen.items.add(file);
+    $<HTMLInputElement>('cal-photo').files = chosen.files;
+  } catch {
+    // A browser that cannot show it in Strip photo reads it all the same.
+  }
+  stepThreeAtTop();
+  const started = adding;
+  void loadPhoto(file).then(() => {
+    // Before the photo and its reading area showed, too little stood below step 3 to scroll it to the top. Unless
+    // another photo is being added by now, or none, it goes to the top again; the focus stays where it is, on Close.
+    if (adding === started && !$('cal-reading').hidden) stepThreeAtTop();
+  });
+}
+
+/** LB-28: step 3 at the top of the calibration's scrolling part, or as near to it as what stands below allows. */
+function stepThreeAtTop(): void {
+  const body = $('cal-body');
+  body.scrollTop += $('cal-step3').getBoundingClientRect().top - body.getBoundingClientRect().top;
+}
+
+/** LB-28 (1) and (3): the line that starts step 3, the button Add the photo and the line before Profile name, while the photo is added. */
+function showAdding(): void {
+  for (const id of ['cal-adding', 'cal-add-row', 'cal-add-or']) $(id).hidden = adding === null;
+  if (!adding) return;
+  $('cal-adding').textContent = addingLine(adding.name);
+  $('cal-add-photo').textContent = addButtonText(adding.name);
+  $<HTMLButtonElement>('cal-add-photo').disabled = $<HTMLButtonElement>('cal-save').disabled || !reading?.points;
+}
+
+/** LB-28: it no longer adds the photo: the line, the button and the table's two more columns go. */
+function stopAdding(): void {
+  adding = null;
+  showAdding();
+  if (colourKind()) return;
+  whiteHead();
+  if (reading) whiteRows(reading);
+}
+
+/** LB-29: why the photo was not added, under the button, with a refusal's color; empty to say nothing. Written anew, so that a repeated one is heard again. */
+function addSaid(text: string): void {
+  const part = document.createElement('span');
+  part.textContent = text;
+  $('cal-add-said').replaceChildren(...(text ? [part] : []));
+}
+
+/** LB-29: the copy as the browser decodes its JPEG, as the review page decodes it; null if it cannot. */
+async function decodedCopy(bytes: Uint8Array): Promise<Rgba8 | null> {
+  try {
+    const decoded = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }), { imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'default' });
+    const { width, height } = decoded;
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true }) as OffscreenCanvasRenderingContext2D | null;
+    if (!ctx) return null;
+    ctx.drawImage(decoded, 0, 0);
+    decoded.close();
+    const data = ctx.getImageData(0, 0, width, height, { colorSpace: 'srgb' }).data;
+    return { width, height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * LB-29: Add the photo to "A". The copy and its corners are made as LB-10 and LB-11 say, from the photo and the
+ * corners as they are, and read again as the review page reads them (LB-41 (e)). If they fit "A", "A" keeps them, the
+ * calibration closes as Close does, and the section shows the form for the library. Otherwise nothing changes, the
+ * focus stays on the button, and the first reason that applies is said under it.
+ */
+async function addThePhoto(): Promise<void> {
+  if (!adding || working || !reading?.points || !image || !photo) return;
+  const target = adding;
+  const [read, decodedFrom, corners] = [photo, image, reading.corners];
+  working = true;
+  try {
+    const name = host.nameOf(target);
+    if (name === null) {
+      // (a): the calibration stops adding the photo, and its button goes; the reading can still be saved.
+      addSaid(goneText(target.name));
+      stopAdding();
+      focusFirst($('cal-save'), $('cal-name'), $('cal-close'));
+      return;
+    }
+    const copy = await keptPhoto(decodedFrom, read, corners);
+    const again = copy && (await decodedCopy(copy.bytes));
+    if (!copy || !again) {
+      addSaid(NO_JPEG); // (b)
+      return;
+    }
+    const fit = photoFit(stripPhoto(again), copy.kept.corners, target.points);
+    if (!fit.fits) {
+      addSaid(unfitText(name, fit)); // (c) to (e)
+      return;
+    }
+    const added = host.addPhoto(target, copy.kept);
+    if (added.name === null) {
+      addSaid(goneText(name));
+      stopAdding();
+      focusFirst($('cal-save'), $('cal-name'), $('cal-close'));
+      return;
+    }
+    if (!added.added) {
+      addSaid(STORAGE_FULL); // (f)
+      return;
+    }
+    closeCalibration();
+    host.photoAdded(added.name);
+  } finally {
+    working = false;
+  }
 }
 
 /** TB-11: the chosen strip's two exports and print note, white (FC-10) or colour (CO-60). */
@@ -250,6 +408,7 @@ function update(): void {
   reading = null;
   colourReading = null;
   readError = null;
+  addSaid(''); // LB-29: a reason given for other corners no longer applies
   if (photo && clicks.length === 4) {
     try {
       if (colourKind()) colourReading = readColourStrip(photo, clicks, host.layerHeight());
@@ -356,10 +515,42 @@ function draw(): void {
   }
 }
 
-function cell(row: HTMLTableRowElement, text: string): void {
+function cell(row: HTMLTableRowElement, text: string, bad = false): void {
   const td = document.createElement('td');
   td.textContent = text;
+  if (bad) td.className = 'bad';
   row.append(td);
+}
+
+/** FC-41's table for the white strip; LB-28 (2): with two more columns while the photo is added to a profile. */
+function whiteHead(): void {
+  setHead(['Step', 'Thickness, mm', 'Light passed, T', ...(adding ? COMPARED_HEADS : [])]);
+  $('cal-values').classList.toggle('compared', adding !== null);
+}
+
+function whiteRows(r: StripReading): void {
+  const body = $('cal-values-body');
+  body.replaceChildren();
+  for (const s of r.steps) {
+    const row = document.createElement('tr');
+    cell(row, String(s.step));
+    cell(row, s.t.toFixed(1));
+    // FC-41: the values of the steps kept.
+    cell(row, !s.kept ? 'left out' : Number.isFinite(s.T) ? s.T.toFixed(4) : '—');
+    if (adding) {
+      // LB-28 (2): the T saved in the profile at the step's thickness, and the difference; over 2% either way, a refusal's color.
+      const compared = comparedCells(s, adding.points);
+      cell(row, compared.saved);
+      cell(row, compared.difference, compared.bad);
+    }
+    body.append(row);
+  }
+}
+
+/** FC-41: whether Save profile can be pressed; LB-28 (3): Add the photo with it, for a white strip's reading. */
+function canSave(on: boolean): void {
+  $<HTMLButtonElement>('cal-save').disabled = !on;
+  $<HTMLButtonElement>('cal-add-photo').disabled = !on || !reading?.points;
 }
 
 /** The table's column heads: one T for the white strip, one per channel for the colour strip. */
@@ -404,7 +595,7 @@ function showColourResult(r: ColourStripReading): void {
     ratio.classList.add('bad');
     ratio.textContent = 'The reading is refused, so it cannot be saved:';
   }
-  $<HTMLButtonElement>('cal-save').disabled = !r.channels;
+  canSave(!!r.channels);
   const name = $<HTMLInputElement>('cal-name');
   if (!name.value) name.value = defaultProfileName(new Date());
 }
@@ -417,7 +608,7 @@ function showResult(): void {
     if (colourReading) showColourResult(colourReading);
     return;
   }
-  if (!colourKind()) setHead(['Step', 'Thickness, mm', 'Light passed, T']);
+  if (!colourKind()) whiteHead();
   help.textContent =
     clicks.length < 4
       ? `Click the strip's four outer corners on the photo, in any order (${clicks.length} of 4).`
@@ -426,16 +617,7 @@ function showResult(): void {
         : 'Drag any corner to move it; the boxes and values follow. Green: measuring boxes. Blue: the clear screen beside each step. Gray: boxes not used (a covered side, or steps left out). The thick yellow line is the foot.';
   $('cal-result').hidden = !reading;
   if (!reading) return;
-  const body = $('cal-values-body');
-  body.replaceChildren();
-  for (const s of reading.steps) {
-    const row = document.createElement('tr');
-    cell(row, String(s.step));
-    cell(row, s.t.toFixed(1));
-    // FC-41: the values of the steps kept.
-    cell(row, !s.kept ? 'left out' : Number.isFinite(s.T) ? s.T.toFixed(4) : '—');
-    body.append(row);
-  }
+  whiteRows(reading);
   const problems = $('cal-problems');
   problems.replaceChildren();
   for (const text of reading.refusals) {
@@ -459,28 +641,56 @@ function showResult(): void {
     ratio.classList.add('bad');
     ratio.textContent = 'The reading is refused, so it cannot be saved:';
   }
-  $<HTMLButtonElement>('cal-save').disabled = !reading.points;
+  canSave(!!reading.points);
   const name = $<HTMLInputElement>('cal-name');
   if (!name.value) name.value = defaultProfileName(new Date());
 }
 
+/**
+ * LB-10, LB-11: the copy of the photo that a white profile keeps, cut round the strip and scaled down by the core,
+ * written as a JPEG by the browser's canvas, which gives it no camera data; with the strip's corners in it, and the
+ * JPEG's bytes. Null if this browser cannot write it.
+ */
+async function keptPhoto(rgba: Rgba8, read: StripPhoto, corners: Pt[]): Promise<{ kept: ProfilePhoto; bytes: Uint8Array } | null> {
+  try {
+    const copy = photoCopy(rgba, read, corners);
+    const canvas = document.createElement('canvas');
+    canvas.width = copy.image.width;
+    canvas.height = copy.image.height;
+    const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
+    if (!ctx) return null;
+    const pixels = ctx.createImageData(copy.image.width, copy.image.height);
+    pixels.data.set(copy.image.data);
+    ctx.putImageData(pixels, 0, 0);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', COPY_QUALITY));
+    // A browser that cannot write a JPEG gives a PNG instead, which the photo may not be (LB-16).
+    if (!blob || blob.type !== 'image/jpeg') return null;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return { kept: { photo: jpegAddress(bytes), corners: copy.corners }, bytes };
+  } catch {
+    return null;
+  }
+}
+
 /** FC-41: saved in local storage, after the generic white in C-10's list; a colour strip's profile among the colour profiles (CO-63). */
-function saveProfile(): void {
+async function saveProfile(): Promise<void> {
   if (colourReading?.channels) {
     const now = new Date();
     const name = $<HTMLInputElement>('cal-name').value.trim() || defaultProfileName(now);
-    const saved = host.saveColour({ kind: 'colour', name, measured: isoDate(now), channels: colourReading.channels });
-    $('cal-saved').textContent = `Saved as the color profile "${saved}". Choose it for a filament under Color filaments.`;
-    $<HTMLButtonElement>('cal-save').disabled = true;
+    $('cal-saved').textContent = host.saveColour({ kind: 'colour', name, measured: isoDate(now), channels: colourReading.channels });
+    canSave(false);
+    stopAdding(); // LB-28: saved as a profile of its own
     return;
   }
-  if (!reading?.points) return;
+  if (!reading?.points || !image || !photo) return;
   const now = new Date();
   const name = $<HTMLInputElement>('cal-name').value.trim() || defaultProfileName(now);
-  const saved = host.save({ kind: 'stored', name, measured: isoDate(now), points: reading.points });
+  const points = reading.points;
   // TB-11: the profile shows in the Filament tab at once; the values stay listed until Close, and saving again needs a new reading.
-  $('cal-saved').textContent = `Saved as "${saved}" and chosen as the filament profile, under Filament.`;
-  $<HTMLButtonElement>('cal-save').disabled = true;
+  canSave(false);
+  const kept = await keptPhoto(image, photo, reading.corners);
+  $('cal-saved').textContent = host.save({ kind: 'stored', name, measured: isoDate(now), points, ...(kept?.kept ?? {}) });
+  stopAdding(); // LB-28: saved as a profile of its own, with its photo (LB-15)
 }
 
 function photoPoint(event: PointerEvent): Pt {

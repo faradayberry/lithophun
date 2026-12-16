@@ -483,18 +483,59 @@ export function separate(stack: Stack, target: readonly number[]): Separation {
   return best;
 }
 
+/** CO-34 (e): a number within 10⁻⁹ of a whole number counts as that whole number, in CO-34's rounding and in CO-16's limits. */
+const NEAR_WHOLE = 1e-9;
+const wholeDown = (x: number) => Math.floor(x + NEAR_WHOLE);
+const wholeUp = (x: number) => Math.ceil(x - NEAR_WHOLE);
+
+/** CO-16: the fewest and the most whole layers of bodies 1 to 4. */
+export interface LayerLimits {
+  lo: Int32Array;
+  hi: Int32Array;
+}
+
 /** CO-16: whole layers allowed for each body. Refuses when the white body has none. */
-export function layerLimits(s: StackSettings): { lo: Int32Array; hi: Int32Array } {
-  const colourHi = Math.floor(s.tc / s.h + 1e-9);
-  const whiteLo = Math.ceil(s.tMin / s.h - 1e-9);
-  const whiteHi = Math.floor(s.tMax / s.h + 1e-9);
+export function layerLimits(s: StackSettings): LayerLimits {
+  const colourHi = wholeDown(s.tc / s.h);
+  const whiteLo = wholeUp(s.tMin / s.h);
+  const whiteHi = wholeDown(s.tMax / s.h);
   if (whiteHi < whiteLo) {
     throw new Refusal('CO-16', `no whole layer of ${s.h} mm lies between t_min ${s.tMin} mm and t_max ${s.tMax} mm, so the white body cannot be printed`);
   }
   return { lo: Int32Array.of(1, 1, 1, whiteLo), hi: Int32Array.of(colourHi, colourHi, colourHi, whiteHi) };
 }
 
-/** CO-34: each thickness rounded to the nearest whole number of layers inside its limits. */
-export function roundToLayers(t: ArrayLike<number>, h: number, limits: { lo: Int32Array; hi: Int32Array }, out: Int32Array): void {
-  for (let k = 0; k < 4; k++) out[k] = Math.min(limits.hi[k], Math.max(limits.lo[k], Math.floor(t[k] / h + 0.5)));
+/** CO-34 (a): how many rows of the grid make one line of the print, so that a line is never narrower than the nozzle's. */
+export function lineRows(lineWidth: number, pitch: number): number {
+  return Math.max(1, wholeUp(lineWidth / pitch));
+}
+
+/** CO-34 (b): the offsets of four neighbouring lines, in layers. */
+const LINE_OFFSETS = [7 / 8, 3 / 8, 5 / 8, 1 / 8];
+
+/** CO-34 (a), (b): the offset of grid row j, counted from the top row as 0, with `rows` rows to a line. */
+export function rowOffset(j: number, rows: number): number {
+  return LINE_OFFSETS[Math.floor(j / rows) % 4];
+}
+
+/**
+ * CO-34 (c), (d): the whole layers of bodies 1 to 4 at one photo sample, from
+ * its thicknesses before rounding and its row's offset. The interfaces are
+ * rounded, not the thicknesses, so each colour body has the whole number of
+ * layers just under or just over its own thickness, and over four neighbouring
+ * lines each interface lies, on average, within an eighth of a layer of where
+ * separation put it. The white body's top takes no offset, so the lamp's side
+ * stays smooth, except where that would take the white body outside its limits
+ * above z_3.
+ */
+export function wholeLayers(t: ArrayLike<number>, h: number, limits: LayerLimits, offset: number, out: Int32Array): void {
+  let height = 0; // U_k, in layers
+  let below = 0; // z_(k−1)
+  for (let k = 0; k < 4; k++) {
+    height += Math.min(limits.hi[k], Math.max(limits.lo[k], t[k] / h)); // u_k
+    let z = wholeDown(height + (k < 3 ? offset : 1 / 2));
+    if (k === 3) z = Math.min(below + limits.hi[3], Math.max(below + limits.lo[3], z));
+    out[k] = z - below;
+    below = z;
+  }
 }

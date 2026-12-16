@@ -1,16 +1,17 @@
 // PP-01 to PP-05: Print pitch, a toggle over the preview that builds the
 // preview at the job's own pitch p, in place of PV-07's max(p, longest
-// picture side / 1024), so that it shows the samples the export prints. It
-// changes only the preview: it is no job setting, and no file holds it (PP-04).
+// picture side / 1024), so that it shows the samples the export prints. For
+// the colour panel it also shows the fine lines that print, in place of the
+// colours they blend (CO-35, CO-37). It changes only the preview: it is no job
+// setting, and no file holds it (PP-04).
 
-import { COARSE_DIVISIONS, PREVIEW_DIVISIONS, previewFor } from './preview-mesh.js';
+import { COARSE_DIVISIONS, PREVIEW_DIVISIONS, PRINT_DIVISIONS, previewFor } from './preview-mesh.js';
 import { outOfMemory } from './limits.js';
 import type { PreviewData } from './preview-light.js';
 import type { Rgba8 } from './png.js';
 import type { KeyValueStore } from './tone-store.js';
 
-/** PP-02: the preview grid at the print's pitch. PV-07's max(p, side / divisions) with no end to the divisions is p. */
-export const PRINT_DIVISIONS = Number.POSITIVE_INFINITY;
+export { PRINT_DIVISIONS };
 
 /**
  * PP-02, UI-30, DM-95: the preview grid's divisions. While a slider or a drag
@@ -34,19 +35,24 @@ export function previewPlan(coarse: boolean, printPitch: boolean, pitch: number,
   return divisions === PRINT_DIVISIONS && offered !== null ? { divisions, pitch: offered, over: pitch } : { divisions, pitch, over: null };
 }
 
+/** CO-37: what the line says after the colour panel's triangle count while Print pitch is off. */
+export const COLORS_BLENDED = 'Colors are shown blended; Print pitch shows the printed lines.';
+
 /**
  * PP-03: the line under the preview: the pitch in use, with "(the print's)"
  * after it while the preview is at the print's pitch, or the coarse grid's
  * note while a slider or the photo moves. RF-02: while the offered pitch took
  * the print's place (`over`, the print's own pitch), "(the print's <p> mm is
- * over the limit)".
+ * over the limit)". CO-37: `blended`, the colour panel with Print pitch off,
+ * says that its colours are shown blended.
  */
-export function previewLine(pitch: number, triangles: number, ms: number, at: { coarse: 'slider' | 'photo' | null; print: boolean; over?: number | null; half?: boolean }): string {
+export function previewLine(pitch: number, triangles: number, ms: number, at: { coarse: 'slider' | 'photo' | null; blended?: boolean; print: boolean; over?: number | null; half?: boolean }): string {
   const print = at.over != null ? ` (the print's ${at.over.toFixed(3)} mm is over the limit)` : " (the print's)";
   const note = at.coarse ? ` (coarse, while the ${at.coarse} moves)` : at.print ? print : '';
   // PM-03: the count is of the triangles the preview builds; a twice-round wall built half says so.
   const half = at.half ? ' (half the wall, drawn twice)' : '';
-  return `Preview pitch ${pitch.toFixed(3)} mm${note}, ${triangles.toLocaleString('en-US')} triangles${half}. Lighting redrawn in ${ms.toFixed(0)} ms.`;
+  const blended = at.blended ? ` ${COLORS_BLENDED}` : '';
+  return `Preview pitch ${pitch.toFixed(3)} mm${note}, ${triangles.toLocaleString('en-US')} triangles${half}.${blended} Lighting redrawn in ${ms.toFixed(0)} ms.`;
 }
 
 /** PP-04: kept on this device, as UI-05 keeps the folds. */

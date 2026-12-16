@@ -7,12 +7,11 @@
 // and the page turns the photo's frame.
 
 import type { ColourSets, SmoothFace } from '../src/preview-light.js';
+import { cameraBasis, FIELD_OF_VIEW, type CameraBasis, type ViewCamera } from '../src/view-fit.js';
+export { cameraBasis, viewAngles } from '../src/view-fit.js';
 
 type V3 = [number, number, number];
 type M4 = Float32Array;
-
-/** PV-41: the camera's vertical field of view, in degrees. */
-const FIELD_OF_VIEW = 35;
 
 /**
  * DM-93: what a drag on the dome's sphere does to the photo. Directions are
@@ -41,10 +40,13 @@ function wrapped(a: number): number {
  * PM-01: with uFace 0 each vertex is drawn where it was built. With uFace 1
  * to 3, the relief grid's point (i, j), vertex j · uCols + i, is drawn at the
  * smooth face's point (i, j): on a cylinder of radius uShape.x at angle u and
- * height v (1), on the plane y = uShape.y at x = u and z = v (2), or on a
- * sphere of radius uShape.x at polar angle v and azimuth u (3), where
- * u = uGrid.x + i · uGrid.y and v = uGrid.z + j · uGrid.w, as smoothPoint in
- * src/preview-light.ts works it out.
+ * height v (1), on the plane y = uShape.y straight opposite, at its own x and z
+ * (2, NL-36), or on a sphere of radius uShape.x at polar angle v and azimuth u
+ * (3), where u = uGrid.x + i · uGrid.y and v = uGrid.z + j · uGrid.w, as
+ * smoothPoint in src/preview-light.ts works it out. For the dome's pointed
+ * pole (DM-106), the sphere's points beyond v = uCone lie on the cone that
+ * touches it there, uShape.x / cos(v − uCone) from the centre; uCone is past
+ * the pole without it.
  */
 const VERTEX = `#version 300 es
 in vec3 aPos;
@@ -54,6 +56,7 @@ uniform int uFace;
 uniform int uCols;
 uniform vec4 uGrid;
 uniform vec2 uShape;
+uniform float uCone;
 out vec3 vCol;
 void main() {
   vec3 p = aPos;
@@ -61,8 +64,8 @@ void main() {
     float u = uGrid.x + float(gl_VertexID % uCols) * uGrid.y;
     float v = uGrid.z + float(gl_VertexID / uCols) * uGrid.w;
     if (uFace == 1) p = vec3(uShape.x * sin(u), -uShape.x * cos(u), v);
-    else if (uFace == 2) p = vec3(u, uShape.y, v);
-    else p = uShape.x * vec3(sin(v) * sin(u), -sin(v) * cos(u), cos(v));
+    else if (uFace == 2) p = vec3(aPos.x, uShape.y, aPos.z);
+    else p = (v > uCone ? uShape.x / cos(v - uCone) : uShape.x) * vec3(sin(v) * sin(u), -sin(v) * cos(u), cos(v));
   }
   vCol = aCol;
   gl_Position = uMvp * vec4(p, 1.0);
@@ -70,6 +73,8 @@ void main() {
 
 /** PM-01: the shader's number for each kind of smooth face. */
 const FACE_KIND = { cylinder: 1, plane: 2, sphere: 3 } as const;
+/** DM-106: uCone with no pointed pole, past every polar angle. */
+const NO_CONE = 10;
 
 /** PM-02: half a turn about the axis, x = y = 0. */
 const HALF_TURN = new Float32Array([-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -109,43 +114,6 @@ function viewMatrix(eye: V3, x: V3, y: V3, z: V3): M4 {
   return m;
 }
 
-/** A camera: its position, and its right (x), up (y) and backward (z) directions. */
-export interface CameraBasis {
-  eye: V3;
-  x: V3;
-  y: V3;
-  z: V3;
-}
-
-/**
- * PV-41, DM-100: the camera `distance` from `target`, at `azimuth` round the
- * vertical axis and `elevation` above the horizontal, in radians. Its right
- * is the horizontal direction square to the azimuth, so the picture's top
- * turns smoothly all the way to straight below and straight above: at either
- * pole it neither flips nor spins, its top staying the horizontal direction it
- * had on the way there.
- */
-export function cameraBasis(target: V3, distance: number, azimuth: number, elevation: number): CameraBasis {
-  const ce = Math.cos(elevation), se = Math.sin(elevation), ca = Math.cos(azimuth), sa = Math.sin(azimuth);
-  const z: V3 = [ce * ca, ce * sa, se];
-  const eye: V3 = [target[0] + distance * z[0], target[1] + distance * z[1], target[2] + distance * z[2]];
-  const x: V3 = [-sa, ca, 0];
-  return { eye, x, y: cross(z, x), z };
-}
-
-/**
- * PV-41, DM-99: the azimuth and elevation of a view button. Front faces the
- * shape's front, and Side is a quarter turn round from it. Below is 45° under
- * the Front view, except where `straightBelow` (the dome): there it looks
- * straight up the axis from under the lowest point, with the front (−Y) at the
- * top of the picture and +X on the right, the Front view turned straight down.
- */
-export function viewAngles(name: ViewName, front: V3, straightBelow = false): { azimuth: number; elevation: number } {
-  const az = Math.atan2(front[1], front[0]);
-  const below = straightBelow ? -Math.PI / 2 : -Math.PI / 4;
-  return { azimuth: name === 'side' ? az + Math.PI / 2 : az, elevation: name === 'below' ? below : 0 };
-}
-
 /** DM-100: a mouse turn of `dy` pixels up or down, which reaches straight below and straight above and goes no further. */
 export function turnedElevation(elevation: number, dy: number): number {
   return Math.max(-Math.PI / 2, Math.min(Math.PI / 2, elevation + dy * 0.01));
@@ -162,7 +130,6 @@ function multiply(a: M4, b: M4): M4 {
 }
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 function norm(v: V3): V3 {
   const l = Math.hypot(v[0], v[1], v[2]) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
@@ -186,8 +153,6 @@ function sphere(): { positions: Float32Array; indices: Uint32Array } {
   }
   return { positions: new Float32Array(pos), indices: new Uint32Array(idx) };
 }
-
-export type ViewName = 'front' | 'side' | 'below';
 
 /** A colour set's name (ColourSets). */
 type SetName = 'main' | 'smooth' | 'turned' | 'turnedSmooth';
@@ -257,6 +222,8 @@ export class PreviewView {
   onOutOfMemory: (() => void) | null = null;
   /** PX-05's test hook: the next mesh handed to the view reports that the context is out of memory. */
   testOutOfMemory = false;
+  /** VF-05: told when the canvas changes size, before it is drawn so. */
+  onResized: (() => void) | null = null;
   private readonly lampMesh = { vao: null as WebGLVertexArrayObject | null, count: 0 };
   private lamp: V3 | null = null;
   private background: V3 = [32, 32, 32];
@@ -264,6 +231,8 @@ export class PreviewView {
   private azimuth = -Math.PI / 2;
   private elevation = 0;
   private distance = 300;
+  /** VF-04, VF-05: whether the user has zoomed since the view last took a distance of its own. */
+  private zoomed = false;
   private largest = 100;
   /** DM-93: the dome's sphere, of radius R about its centre; null for the other shapes. */
   private sphereShape: { centre: V3; radius: number } | null = null;
@@ -289,7 +258,10 @@ export class PreviewView {
     this.setUp();
     this.mouse();
     this.stopWatching?.();
-    this.stopWatching = this.env.watchSize(canvas, () => this.render());
+    this.stopWatching = this.env.watchSize(canvas, () => {
+      this.onResized?.();
+      this.render();
+    });
     canvas.addEventListener('webglcontextlost', (event) => {
       if (canvas !== this.canvas) return; // a canvas already replaced
       event.preventDefault();
@@ -487,19 +459,31 @@ export class PreviewView {
     this.background = rgb;
   }
 
-  /**
-   * PV-41: Front, Side or Below, looking at `target`. The camera starts 2.5
-   * times the largest size away; the view buttons keep the zoom, and Reset view
-   * (UI-11) goes back to that starting distance. `straightBelow`: the dome's
-   * Below view looks straight up (DM-99).
-   */
-  setView(name: ViewName, target: V3, front: V3, resetDistance = false, straightBelow = false): void {
-    this.target = target;
-    const angles = viewAngles(name, front, straightBelow);
-    this.azimuth = angles.azimuth;
-    this.elevation = angles.elevation;
-    if (resetDistance) this.distance = 2.5 * this.largest;
+  /** Where the view looks from now: as it was last told (src/view-fit.ts), and as the mouse has turned and zoomed it since. */
+  get camera(): ViewCamera {
+    return { target: this.target, azimuth: this.azimuth, elevation: this.elevation, distance: this.distance, zoomed: this.zoomed };
+  }
+
+  /** Looks from there, and draws. */
+  look(camera: ViewCamera): void {
+    this.target = camera.target;
+    this.azimuth = camera.azimuth;
+    this.elevation = camera.elevation;
+    this.distance = camera.distance;
+    this.zoomed = camera.zoomed;
     this.render();
+  }
+
+  /** The canvas's width and height in the screen's own pixels, as it is drawn. */
+  private pixels(): [number, number] {
+    const dpr = window.devicePixelRatio || 1;
+    return [Math.max(1, Math.round(this.canvas.clientWidth * dpr)), Math.max(1, Math.round(this.canvas.clientHeight * dpr))];
+  }
+
+  /** How many times as wide as high the view is. */
+  get aspect(): number {
+    const [w, h] = this.pixels();
+    return w / h;
   }
 
   /** DM-93: the dome's sphere, which a drag can move the photo round, or null. */
@@ -512,7 +496,7 @@ export class PreviewView {
   }
 
   /** The camera: its position and its right, up and backward directions (the view matrix's rows). */
-  private camera(): CameraBasis {
+  private basis(): CameraBasis {
     return cameraBasis(this.target, this.distance, this.azimuth, this.elevation);
   }
 
@@ -521,7 +505,7 @@ export class PreviewView {
     const rect = this.canvas.getBoundingClientRect();
     const nx = (2 * (clientX - rect.left)) / rect.width - 1;
     const ny = 1 - (2 * (clientY - rect.top)) / rect.height;
-    const { eye, x, y, z } = this.camera();
+    const { eye, x, y, z } = this.basis();
     const t = Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
     const a = nx * t * (rect.width / rect.height), b = ny * t;
     return { o: eye, d: norm([x[0] * a + y[0] * b - z[0], x[1] * a + y[1] * b - z[1], x[2] * a + y[2] * b - z[2]]) };
@@ -550,7 +534,7 @@ export class PreviewView {
     const w: V3 = [-oc[0] / L, -oc[1] / L, -oc[2] / L];
     const along = dot(d, w);
     let e: V3 = [d[0] - along * w[0], d[1] - along * w[1], d[2] - along * w[2]];
-    if (Math.hypot(e[0], e[1], e[2]) < 1e-12) e = this.camera().x;
+    if (Math.hypot(e[0], e[1], e[2]) < 1e-12) e = this.basis().x;
     e = norm(e);
     const sin = R / L, cos = Math.sqrt(1 - sin * sin);
     const graze: V3 = [cos * w[0] + sin * e[0], cos * w[1] + sin * e[1], cos * w[2] + sin * e[2]];
@@ -561,14 +545,14 @@ export class PreviewView {
   /** DM-93 (b): the line from the sphere's centre to the camera. */
   private sightLine(): V3 {
     const C = this.sphereShape?.centre ?? this.target;
-    const { eye } = this.camera();
+    const { eye } = this.basis();
     return norm([eye[0] - C[0], eye[1] - C[1], eye[2] - C[2]]);
   }
 
   /** DM-93 (b): the pointer's angle about the sphere's centre as drawn, anticlockwise on the screen, in radians. */
   private angleAboutCentre(clientX: number, clientY: number): number {
     const C = this.sphereShape?.centre ?? this.target;
-    const { eye, x, y, z } = this.camera();
+    const { eye, x, y, z } = this.basis();
     const v: V3 = [C[0] - eye[0], C[1] - eye[1], C[2] - eye[2]];
     const depth = -dot(v, z);
     const t = Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
@@ -663,7 +647,9 @@ export class PreviewView {
       'wheel',
       (e) => {
         e.preventDefault();
-        this.distance = Math.max(this.largest * 0.3, Math.min(this.largest * 10, this.distance * Math.exp(e.deltaY * 0.001)));
+        const distance = Math.max(this.largest * 0.3, Math.min(this.largest * 10, this.distance * Math.exp(e.deltaY * 0.001)));
+        if (distance !== this.distance) this.zoomed = true;
+        this.distance = distance;
         this.render();
       },
       { passive: false },
@@ -674,9 +660,7 @@ export class PreviewView {
     const gl = this.gl;
     // PP-05: nothing to draw into until the context comes back; GM-02: nor once the view has stopped.
     if (this.stopped || gl.isContextLost()) return;
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
-    const h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    const [w, h] = this.pixels();
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
@@ -689,7 +673,7 @@ export class PreviewView {
     gl.disable(gl.CULL_FACE); // both faces of the wall are drawn (PV-08)
     const mesh = this.mesh;
     if (!mesh) return;
-    const { eye, x, y, z } = this.camera();
+    const { eye, x, y, z } = this.basis();
     const projection = perspective(FIELD_OF_VIEW, w / h, this.distance / 100, this.distance * 10);
     const view = viewMatrix(eye, x, y, z);
     const mvp = multiply(projection, view);
@@ -714,6 +698,7 @@ export class PreviewView {
       gl.uniform1i(at('uCols'), smooth.cols);
       gl.uniform4f(at('uGrid'), smooth.u0, smooth.du, smooth.v0, smooth.dv);
       gl.uniform2f(at('uShape'), smooth.r, smooth.y);
+      gl.uniform1f(at('uCone'), smooth.cone ?? NO_CONE);
       draw(set, smooth.first, smooth.count);
       gl.uniform1i(uFace, 0);
     };

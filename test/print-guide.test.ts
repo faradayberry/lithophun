@@ -1,4 +1,4 @@
-// The printing guide (PG-01 to PG-09, v1.3): GA-01 to GA-03 and GA-05 to GA-07. GA-04 needs a browser.
+// The printing guide (PG-01 to PG-09, v1.4): GA-01 to GA-03 and GA-05 to GA-08. GA-04 needs a browser.
 // The guide's fixed sentences are written out again here from PG-03 to PG-09,
 // apart from src/print-guide.ts, so that each is checked against the other.
 
@@ -31,6 +31,9 @@ const WALLS =
 /** PG-05 (2) and GA-06, v1.2: the wall order. */
 const WALL_ORDER =
   '- Wall order: inner walls first, then the outer wall. The outer wall is then laid against a wall already printed, which holds it where the surface leans out over the layer below. In Bambu Studio the choice is Order of walls, set to inner/outer, and in OrcaSlicer it is Walls printing order, set to Inner/Outer, both under Quality; in PrusaSlicer, leave External perimeters first unticked, under Layers and perimeters; in Cura, set Wall Ordering to Inside To Outside, under Walls.';
+/** PG-05 (3) and GA-08, v1.4: Detect thin wall, for the colour panel only. */
+const THIN_WALL =
+  '- Detect thin wall: on. Fine lines of color, one line wide, blend the colors between whole layers, and the Classic generator leaves most of them out unless this is on. In Bambu Studio and OrcaSlicer it is Detect thin wall, under Strength; in PrusaSlicer, Detect thin walls, under Layers and perimeters; in Cura, Print Thin Walls, under Walls.';
 const INFILL = '- Infill: 100%, so that the light passes through solid plastic everywhere.';
 /** PG-06 and GA-07, v1.3: the dome's supports with no vent hole, and with a vent hole of 30 mm or more. */
 const DOME_SUPPORTS =
@@ -39,6 +42,10 @@ const VENTED = '- Supports: none; the vent hole leaves nothing to close over.';
 const LAYERS = '- Layer height: 0.12 mm or finer. Finer layers show more of the picture.';
 const SPEED = '- Outer wall speed: 50 mm/s or slower, for a smoother face.';
 const SEAM = '- Seam position: Back, or Aligned, where it shows least.';
+/** CE-08: the cylinder's, when its wall has a groove line. */
+const WALL_GROOVES_SEAM = '- Seam position: Aligned. The seams then run down fine grooves in the border, one on each face of the wall, and not across the picture.';
+/** NL-48: the nightlight shade's. */
+const GROOVE_SEAM = "- Seam position: Aligned, or Back. The seams then run down the panel's side edges, at Aligned in the fine groove there, and not across the picture.";
 const NO_SUPPORTS = '- Supports: none.';
 /** PG-09 v1.1: the Light line names the lamp colour temperature the preview shows. */
 const lightLine = (kelvin: number) => `- Use an LED bulb of ${kelvin} K, the lamp color temperature in the preview. Other bulbs light it as the preview's slider shows.`;
@@ -72,14 +79,14 @@ test('GA-01: the guide for each shape at its defaults, and for the dome with a 3
   const cylinder = cylinderFacts(await buildCylinder(image, {}), jobName(PHOTO_NAME, 'cylinder'));
   assert.equal(
     printingGuide(cylinder, '3mf', LAMP),
-    expected(cylinder, 'Cylinder', 'upright, with its lamp fitter on the bed', [WALLS, WALL_ORDER, INFILL, LAYERS, SPEED, SEAM, NO_SUPPORTS, '- Brim: about 5 mm, so that the tall shade stays on the bed.', WHITE], [
+    expected(cylinder, 'Cylinder', 'upright, with its lamp fitter on the bed', [WALLS, WALL_ORDER, INFILL, LAYERS, SPEED, WALL_GROOVES_SEAM, NO_SUPPORTS, '- Brim: about 5 mm, so that the tall shade stays on the bed.', WHITE], [
       '- Use an LED bulb, and keep it away from the wall.',
     ]),
   );
   const shade = nightlightFacts(await buildNightlight(image, {}), jobName(PHOTO_NAME, 'nightlight'));
   assert.equal(
     printingGuide(shade, '3mf', LAMP),
-    expected(shade, 'Nightlight shade', "standing on the panel's bottom edge, with the clip beside it", [WALLS, WALL_ORDER, INFILL, LAYERS, SPEED, SEAM, NO_SUPPORTS, WHITE], [
+    expected(shade, 'Nightlight shade', "standing on the panel's bottom edge, with the clip beside it", [WALLS, WALL_ORDER, INFILL, LAYERS, SPEED, GROOVE_SEAM, NO_SUPPORTS, WHITE], [
       // NL-42's note, as the page shows it.
       '- Keep at least 5 mm between the bulb and the panel. The shade is meant for night-light bulbs of 4 W or less. If the print softens, print it in PETG or use an LED bulb.',
     ]),
@@ -105,6 +112,7 @@ test('GA-01: the guide for each shape at its defaults, and for the dome with a 3
     expected(panel, 'Color panel', 'flat, with the picture side on the bed', [
       WALLS,
       WALL_ORDER,
+      THIN_WALL,
       INFILL,
       '- Layer height: 0.08 mm for every layer, the first included: the color layers are built on it.',
       SPEED,
@@ -113,6 +121,21 @@ test('GA-01: the guide for each shape at its defaults, and for the dome with a 3
       '- Filaments: give each part the filament its name says: 1 cyan, 2 magenta, 3 yellow and 4 white.',
     ], ['- Light it from the white side.']),
   );
+});
+
+test('NA-23, EA-08: the seam line: NL-48\'s for the nightlight shade, CE-08\'s for a cylinder with a groove line, and the line of before for one without, the other shapes and the strips', async () => {
+  const image = await photo();
+  const guides: [string, string, string][] = [
+    ['the nightlight shade', printingGuide(nightlightFacts(await buildNightlight(image, { pitch: 1.5 }), 'n'), '3mf', LAMP), GROOVE_SEAM],
+    ['the cylinder', printingGuide(cylinderFacts(await buildCylinder(image, { pitch: 1.5 }), 'c'), '3mf', LAMP), WALL_GROOVES_SEAM],
+    ['the cylinder twice round, its fitter off', printingGuide(cylinderFacts(await buildCylinder(image, { pitch: 1.5, repeat: 2, fitDiameter: true, fitter: false }), 'c'), 'stl', LAMP), WALL_GROOVES_SEAM],
+    ['the cylinder without a groove line', printingGuide(cylinderFacts(await buildCylinder(image, { pitch: 1.5, tMax: 1.9 }), 'c'), '3mf', LAMP), SEAM],
+    ['the dome', printingGuide(domeFacts(buildDome(image, { pitch: 1.5 }), 'd'), '3mf', LAMP), SEAM],
+    ['the color panel', printingGuide(colourFacts(buildColourPanel(image, { pitch: 1.5 }), 'p'), '3mf', LAMP), SEAM],
+    ['the calibration strip', stripGuide('white', buildStrip(), STRIP_JOB, '3mf', STRIP_NOTE, 0.08), SEAM],
+    ['the color strip', stripGuide('colour', buildColourStrip(0.08), COLOUR_STRIP_JOB, 'stl', colourStripNote(0.08), 0.08), SEAM],
+  ];
+  for (const [name, guide, line] of guides) assert.deepEqual(guide.split('\n').filter((l) => /seam/i.test(l)), [line], name);
 });
 
 test('GA-05: the Light line names the job\'s lamp colour temperature: 6500 K at the defaults, 2700 K with Jupiter, 1800 K with Mars, and 4000 K once the lamp is moved there', async () => {
@@ -148,7 +171,8 @@ function assertWallOrder(guide: string, label: string): void {
   const lines = slicerLines(guide);
   assert.ok(lines[0].startsWith('- Wall generator: Classic, not Arachne.'), label);
   assert.equal(lines[1], WALL_ORDER, label);
-  assert.ok(lines[2].startsWith('- Infill: 100%'), label);
+  // GA-08: the colour panel alone has Detect thin wall between the two.
+  assert.ok(lines[lines[2] === THIN_WALL ? 3 : 2].startsWith('- Infill: 100%'), label);
   assert.equal(lines.filter((line) => line.startsWith('- Wall order:')).length, 1, label);
 }
 
@@ -205,6 +229,39 @@ test('GA-07: the dome\'s Supports line names each slicer\'s settings with no ven
     assert.equal(run.status, 0, run.stdout + run.stderr);
     const guide = new TextDecoder().decode(await readFile(`${out}/${guideFileName(jobName(PHOTO_NAME, 'dome'))}`));
     assert.deepEqual(supportLines(guide), [line], `the Node command's dome, vent ${vent} mm`);
+  }
+  await rm(out, { force: true, recursive: true });
+});
+
+test('GA-08: the colour panel\'s third slicer setting, after the Wall order line and before Infill, is PG-05\'s Detect thin wall line, word for word; no other shape\'s guide and neither strip\'s has it, from the page and from the Node command', { timeout: 600000 }, async () => {
+  const image = await photo();
+  const assertThinWall = (guide: string, label: string) => {
+    const lines = slicerLines(guide);
+    assert.deepEqual(lines.slice(1, 4), [WALL_ORDER, THIN_WALL, INFILL], label);
+    assert.equal(guide.split(THIN_WALL).length, 2, `${label}: the line is there once`);
+  };
+  const assertNone = (guide: string, label: string) => {
+    assert.equal(slicerLines(guide)[2], INFILL, label);
+    assert.doesNotMatch(guide, /thin wall/i, label);
+  };
+  const panel = colourFacts(buildColourPanel(image, { pitch: 1.5 }), 'p');
+  for (const format of ['3mf', 'stl'] as const) assertThinWall(printingGuide(panel, format, LAMP), `colour panel, ${format}`);
+  assertNone(printingGuide(cylinderFacts(await buildCylinder(image, { pitch: 1.5 }), 'c'), '3mf', LAMP), 'cylinder');
+  assertNone(printingGuide(nightlightFacts(await buildNightlight(image, { pitch: 1.5 }), 'n'), '3mf', LAMP), 'nightlight shade');
+  for (const ventHole of [0, 30]) assertNone(printingGuide(domeFacts(buildDome(image, { pitch: 1.5, ventHole }), 'd'), '3mf', LAMP), `dome, vent hole ${ventHole} mm`);
+  assertNone(stripGuide('white', buildStrip(), STRIP_JOB, '3mf', STRIP_NOTE, 0.08), 'calibration strip');
+  assertNone(stripGuide('colour', buildColourStrip(0.08), COLOUR_STRIP_JOB, 'stl', colourStripNote(0.08), 0.08), 'colour strip');
+  // The Node command's --guide, for the colour panel and its strip, which its test hook builds (WR-77), and for one other shape.
+  const out = 'build/test-out/print-guide-thin-wall';
+  const env = { ...process.env, LITHOPHUN_TEST: 'color' };
+  for (const [args, check] of [[['color', P1, '--pitch', '1.5'], assertThinWall], [['color-strip'], assertNone], [['nightlight', P1, '--pitch', '1.5'], assertNone]] as const) {
+    await rm(out, { force: true, recursive: true });
+    await mkdir(out, { recursive: true });
+    const run = spawnSync('node', ['build/src/cli/lithophun.js', ...args, '--format', '3mf', '--guide', '--out', out], { encoding: 'utf8', env });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    const names = (await readdir(out)).filter((name) => name.endsWith('-printing-guide.txt'));
+    assert.equal(names.length, 1, args[0]);
+    check(new TextDecoder().decode(await readFile(`${out}/${names[0]}`)), `the Node command's ${args[0]}`);
   }
   await rm(out, { force: true, recursive: true });
 });

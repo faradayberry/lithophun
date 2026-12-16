@@ -99,6 +99,7 @@ export interface NightlightParams extends ToneParams, JobOptions {
   standoff: number;
   webHeight: number;
   shoulder: number;
+  cornerRadius: number;
   fit: PhotoFit;
   /** C-07. */
   pitch: number;
@@ -137,6 +138,9 @@ export interface DomeParams extends ToneParams, JobOptions {
   borderStyle: 'thick' | 'thin';
   /** C-13: left out while it follows t_max. */
   borderThickness?: number;
+  /** DM-104, DM-105: the pointed pole and its angle. */
+  pointedPole: boolean;
+  pointAngle: number;
 }
 
 /** The colour panel: Tone's curve and polarity do not apply (CO-12). */
@@ -255,7 +259,11 @@ watchKernelCalls({
   },
 });
 
-let photo: { name: string; image: Rgba8 } | null = null;
+/** A photo, decoded; its name names the job (EX-11). */
+interface Photo {
+  name: string;
+  image: Rgba8;
+}
 let current:
   | { id: number; job: string; mesh: Mesh; validation: Validation; params: BuildParams; colour?: undefined }
   | { id: number; job: string; colour: ColourPanelModel; validations: Validation[]; params: BuildParams }
@@ -304,7 +312,7 @@ function testOutOfMemory(): never {
  * refusal; a preview at the print's pitch that runs out of memory says so, and
  * the page turns Print pitch off (PP-05).
  */
-function preview(id: number, params: BuildParams, coarse: boolean, printPitch: boolean): void {
+function preview(id: number, photo: Photo | null, params: BuildParams, coarse: boolean, printPitch: boolean): void {
   if (!photo) {
     post({ kind: 'preview-refused', id, failure: null });
     return;
@@ -415,7 +423,7 @@ async function buildColour(id: number, params: ColourParams, image: Rgba8, job: 
   }
 }
 
-async function build(id: number, params: BuildParams): Promise<void> {
+async function build(id: number, photo: Photo | null, params: BuildParams): Promise<void> {
   current = null;
   if (!photo) {
     post({ kind: 'refused', id, message: 'C-02: choose one photo first', pitch: null });
@@ -594,7 +602,14 @@ async function checkJob(id: number, shape: CheckShape, pitch: number): Promise<v
   post({ kind: 'check-result', ...result });
 }
 
-let photoReady: Promise<void> = Promise.resolve();
+/**
+ * The photo sent last, once it is read; null with none, or with one that cannot
+ * be read. Two can be read at once, and a small one can be ready before a large
+ * one sent first. So each job is of the photo that was sent before it, and the
+ * page hears only of the newest (MP-05).
+ */
+let photoRead: Promise<Photo | null> = Promise.resolve(null);
+let photoTurn = 0;
 
 scope.onmessage = (event: MessageEvent) => {
   const message = event.data as ToWorker;
@@ -605,24 +620,27 @@ scope.onmessage = (event: MessageEvent) => {
       waiting?.();
       return;
     }
-    case 'photo':
+    case 'photo': {
       current = null;
-      photoReady = decodePhoto(message.file).then(
+      const { name } = message.file;
+      const turn = ++photoTurn;
+      photoRead = decodePhoto(message.file).then(
         (image) => {
-          photo = { name: message.file.name, image };
-          post({ kind: 'photo-ready', name: message.file.name, width: image.width, height: image.height });
+          if (turn === photoTurn) post({ kind: 'photo-ready', name, width: image.width, height: image.height });
+          return { name, image };
         },
         (error: unknown) => {
-          photo = null;
-          post({ kind: 'photo-failed', message: `The photo could not be read: ${String(error)}` });
+          if (turn === photoTurn) post({ kind: 'photo-failed', message: `The photo could not be read: ${String(error)}` });
+          return null;
         },
       );
       return;
+    }
     case 'build':
-      void photoReady.then(() => build(message.id, message.params));
+      void photoRead.then((photo) => build(message.id, photo, message.params));
       return;
     case 'preview':
-      void photoReady.then(() => preview(message.id, message.params, message.coarse, message.printPitch));
+      void photoRead.then((photo) => preview(message.id, photo, message.params, message.coarse, message.printPitch));
       return;
     case 'export':
       void exportFile(message.id, message.format, message.handle, message.testHook);

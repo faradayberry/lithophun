@@ -104,8 +104,13 @@ export interface PreviewData {
   straightBelow?: boolean;
   boundsMin: V3;
   boundsMax: V3;
-  /** The shape's largest size, for the camera distance (PV-41). */
+  /** The shape's largest size, for the camera distance (PV-41, VF-04). */
   largest: number;
+  /**
+   * VF-01, VF-05: the model's width, depth and height in mm, as the Front view has them and as its settings give them,
+   * the wall at its thickest all over. So neither the photo's relief nor the grid changes them.
+   */
+  size: V3;
   /** PV-07's preview pitch. */
   pitch: number;
   /** Photo-wall samples on each face. */
@@ -118,13 +123,12 @@ export interface PreviewData {
   shinesEveryWay?: boolean;
   /**
    * DM-85: the dome's bulb, as the point lamps along its glass. When it is
-   * given, these light the preview in place of the lamp of PV-21 to PV-23,
-   * which then only centres the view (PV-41).
+   * given, these light the preview in place of the lamp of PV-21 to PV-23.
    */
   bulb?: V3[];
   /** DM-86: 1 for vertices whose sample lies in the photo area (DM-33); S is scaled by the brightest of these. */
   photoArea?: Uint8Array;
-  /** DM-93, the dome only: the sphere of radius R about its centre, which a drag can move the photo round. */
+  /** DM-93, the dome only: the sphere of radius R about its centre, which a drag can move the photo round; the view looks at its centre (VF-04). */
   sphere?: { centre: V3; radius: number };
   /** PM-01: the smooth face, which the drawing works out from the relief grid's points; the preview builds no grid for it. */
   smooth?: SmoothFace;
@@ -139,11 +143,11 @@ export interface PreviewData {
 /**
  * PM-01: the smooth face opposite a relief grid. The grid's points are
  * vertices 0 to cols · rows − 1, point (i, j) at j · cols + i; the drawing
- * moves each to the smooth face's point (i, j), as the preview built it
- * before: on a cylinder of radius r at angle u and height v, on the plane y at
- * x = u and z = v, or on a sphere of radius r at polar angle v and azimuth u
- * (the dome's direction, DM-34). Column i's u is u0 + i · du, row j's v is
- * v0 + j · dv.
+ * moves each to the smooth face's point (i, j): on a cylinder of radius r at
+ * angle u and height v, on the plane y straight opposite, at the relief
+ * point's own x and z (NL-36), or on a sphere of radius r at polar angle v and
+ * azimuth u (the dome's direction, DM-34). Column i's u is u0 + i · du, row
+ * j's v is v0 + j · dv; a plane has neither.
  */
 export interface SmoothFace {
   kind: 'cylinder' | 'plane' | 'sphere';
@@ -160,14 +164,26 @@ export interface SmoothFace {
   dv: number;
   /** The face's normals, three a point, as its own grid had them: the unlit view shades it by them (PV-06). */
   normals: Float32Array;
+  /**
+   * DM-106, the sphere only: θ_p, where the pointed pole's cone touches the sphere. From there to the pole the face is
+   * the cone, its point at polar angle v lying r / cos(v − θ_p) from the centre. Left out without the pointed pole.
+   */
+  cone?: number;
 }
 
-/** PM-01: the smooth face's point (i, j), as the drawing works it out (the view's shader does the same in 32-bit floats). */
-export function smoothPoint(f: SmoothFace, i: number, j: number): V3 {
+/**
+ * PM-01: the smooth face's point (i, j), as the drawing works it out from the
+ * preview's points (the view's shader does the same in 32-bit floats).
+ */
+export function smoothPoint(f: SmoothFace, i: number, j: number, positions: Float32Array): V3 {
+  if (f.kind === 'plane') {
+    const k = 3 * (j * f.cols + i);
+    return [positions[k], f.y, positions[k + 2]];
+  }
   const u = f.u0 + i * f.du, v = f.v0 + j * f.dv;
   if (f.kind === 'cylinder') return [f.r * Math.sin(u), -f.r * Math.cos(u), v];
-  if (f.kind === 'plane') return [u, f.y, v];
-  return [f.r * Math.sin(v) * Math.sin(u), -f.r * Math.sin(v) * Math.cos(u), f.r * Math.cos(v)];
+  const r = f.cone !== undefined && v > f.cone ? f.r / Math.cos(v - f.cone) : f.r; // DM-106: the pointed pole's cone
+  return [r * Math.sin(v) * Math.sin(u), -r * Math.sin(v) * Math.cos(u), r * Math.cos(v)];
 }
 
 /** PM-02: a point turned half a turn about the axis, x = y = 0. */

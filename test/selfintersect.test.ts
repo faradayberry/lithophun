@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { checkSelfIntersection, trianglesConflict } from '../src/selfintersect.js';
-import { buildNightlight } from '../src/nightlight.js';
 import { randomJob } from '../src/random-jobs.js';
+import { squareUnion } from './join-compare.js';
 
 type P = [number, number, number];
 
@@ -23,10 +23,12 @@ function pair(a: [P, P, P], b: [P, P, P], shared: Record<number, number> = {}): 
 const conflict = (m: { positions: Float64Array; indices: Uint32Array }) => trianglesConflict(m.positions, m.indices, 0, 1);
 
 test('M-41: the nightlight pair that was reported crossing, 1.73 mm apart on one flat slope, does not conflict', async () => {
-  // The triangles are numbered as in the union of the whole panel, with the earlier seeds the job was found with:
-  // both are kept for this (BJ-10; BT-02).
+  // The job was found with the earlier seeds (BJ-10), and its triangles are numbered as in the union of the whole panel
+  // as it was then: squareUnion.
   const job = randomJob('nightlight', 1253813684, 44, 1.0, 'd05');
-  const mesh = (await buildNightlight(job.photo, job.settings as never, 'whole')).mesh;
+  const mesh = await squareUnion(job.photo, job.settings);
+  const corner = mesh.positions.subarray(3 * mesh.indices[3 * 3501], 3 * mesh.indices[3 * 3501] + 3);
+  assert.ok(Math.hypot(corner[0] - 93.0307, corner[1] - 0.0143, corner[2] - 39.2081) < 1e-3, 'the triangles are still the ones that were reported');
   for (const [t, u] of [[3501, 3527], [3501, 3528], [3501, 3529]]) assert.equal(trianglesConflict(mesh.positions, mesh.indices, t, u), false, `${t}/${u}`);
   assert.equal(checkSelfIntersection(mesh).pass, true);
 });

@@ -14,12 +14,12 @@
 <p class="hint">This page finds how large a job this browser on this device can build. For the cylinder with its lamp fitter, the nightlight shade and the dome, it builds the shape at its defaults, then at about 0.5, 1, 2, 4 and 8 million triangles, and on a desktop also about 16 and 20 million, checks each one, and writes its 3MF and binary STL into memory without saving them. A shape stops at its first failure. It can take many minutes: keep the tab in front. If the browser stops and reloads the tab, the job it was on is recorded as failed and the check goes on with the next shape.</p>
 <p id="check-device" class="hint"></p>
 <div class="row">
-  <button id="check-start" type="button">Start the check</button>
-  <button id="check-copy" type="button" class="quiet">Copy the results</button>
-  <button id="check-clear" type="button" class="quiet">Clear the results</button>
+  <button id="check-start" type="button" autocomplete="off">Start the check</button>
+  <button id="check-copy" type="button" class="quiet" autocomplete="off">Copy the results</button>
+  <button id="check-clear" type="button" class="quiet" autocomplete="off">Clear the results</button>
 </div>
 <p id="check-status" role="status"></p>
-<textarea id="check-report" readonly aria-label="The results, as text to copy"></textarea>
+<textarea id="check-report" readonly aria-label="The results, as text to copy" autocomplete="off"></textarea>
 <script type="module" src="build/web/check.js"></script>
 </body>
 </html>

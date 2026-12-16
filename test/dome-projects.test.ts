@@ -99,7 +99,9 @@ test('DA-28: version 1.6 project files open with DM-98\'s angles and their photo
     // Every other setting as it was, and the photo.
     for (const f of SHAPE_FIELDS.dome) {
       if (f.key === 'facingAngle' || f.key === 'faceTilt' || f.key === 'photoTurn') continue;
-      assert.deepEqual(s[f.key], f.kind === 'border' && old.dome[f.json] === FOLLOWS_T_MAX ? undefined : old.dome[f.json], `${file}: ${f.json}`);
+      // DM-111: the pointed pole's two keys, which version 1.6 did not write, open at their defaults.
+      const missing = !(f.json in old.dome) && 'missing' in f ? f.missing : undefined;
+      assert.deepEqual(s[f.key], missing !== undefined ? missing : f.kind === 'border' && old.dome[f.json] === FOLLOWS_T_MAX ? undefined : old.dome[f.json], `${file}: ${f.json}`);
     }
     assert.equal(project.photo.file, old.photos[0].file);
     assert.equal(sha256(project.photo.bytes), old.photos[0].sha256);

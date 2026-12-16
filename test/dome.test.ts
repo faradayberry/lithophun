@@ -11,6 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 
 import { autoCircle, buildDome, SCREW_BAND, slotsCrossScrews, type DomeModel, type DomeSettings } from '../src/dome.js';
@@ -497,4 +498,30 @@ test('DA-15: bulb diameter 72 mm; bulb length 160 mm; sphere diameter 100 mm: ea
   }
   // At the defaults there is no bulb warning: 3.5 mm to spare in the bore, the tip 42.7 mm clear, 40 mm all round.
   assert.deepEqual(da01Job().warnings.filter((w) => w.startsWith('DM-77')), []);
+});
+
+test('WR-78: the Node command\'s photo kind is disk, as on the page; disc, as the release before showed it, is still taken and builds the same dome', async () => {
+  const out = 'build/test-out/dome-disk';
+  await rm(out, { force: true, recursive: true });
+  const runs = [];
+  for (const [k, kind] of ['disk', 'disc'].entries()) {
+    const dir = `${out}/run-${k}`;
+    await mkdir(dir, { recursive: true });
+    const run = spawnSync('node', ['build/src/cli/lithophun.js', 'dome', P1, '--pitch', '2.5', '--kind', kind, '--format', 'stl', '--out', dir], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, /, Disk, Half, back Repeat, /);
+    assert.match(run.stdout, /^Disk circle \(auto\): center /m);
+    assert.ok(!/\bdisc\b/i.test(run.stdout), run.stdout);
+    // The report, without the file it wrote and the times taken, which vary from run to run.
+    const report = run.stdout.split('\n').filter((l) => !/^(Wrote|Done in) /.test(l)).map((l) => l.replace(/ \(\d+\.\d+ s\)$/, ''));
+    runs.push({ text: report.join('\n'), sha256: createHash('sha256').update(await readFile(`${dir}/P1-bad-cats-27970984816-cropped-2025-dome.stl`)).digest('hex') });
+  }
+  assert.equal(runs[1].text, runs[0].text);
+  assert.equal(runs[1].sha256, runs[0].sha256, 'the same model');
+  const help = spawnSync('node', ['build/src/cli/lithophun.js', '--help'], { encoding: 'utf8' }).stdout;
+  assert.ok(help.includes('  --kind disk|map      (default disk)'), help);
+  assert.ok(!/\bdisc\b/i.test(help), 'the help names disk alone');
+  await rm(out, { force: true, recursive: true });
+  // Any other kind is refused, naming the two.
+  await refusedByCli('dome-kind-refused', [[['--kind', 'round'], /Refused\. Photo kind round is not Disk or Map\./]]);
 });

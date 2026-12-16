@@ -6,11 +6,11 @@
 
 import { checkSettings, CYLINDER_DEFAULTS, cylinderSamples, fitterParts, type CylinderSettings } from './cylinder.js';
 import { checkNightlight, clipAngles, clipPoint, derive, NIGHTLIGHT_DEFAULTS, nightlightSamples, type NightlightSettings } from './nightlight.js';
-import { checkDome, direction, DOME_DEFAULTS, domeSamples, slotRise, type DomeSettings } from './dome.js';
+import { checkDome, conePoint, direction, DOME_DEFAULTS, domeSamples, slotRise, type DomeSettings } from './dome.js';
 import type { Rgba8 } from './png.js';
 import { bulbLamps, type PreviewData, type SmoothFace, type V3 } from './preview-light.js';
 import { checkColourPanel, colourSamples, COLOUR_PANEL_DEFAULTS, type ColourPanelSettings } from './colour-panel.js';
-import { panelGrid } from './panel.js';
+import { columnX, panelGrid } from './panel.js';
 import { NO_LIMITS, type TriangleLimits } from './limits.js';
 import { logR } from './separation.js';
 
@@ -300,6 +300,8 @@ function ringPoint(phis: Float64Array, r: RingAt, i: number): V3 {
 export const PREVIEW_DIVISIONS = 1024;
 /** UI-30: while a slider moves, the coarse grid's pitch is max(p, longest picture side / 256). */
 export const COARSE_DIVISIONS = 256;
+/** PP-02: the preview grid at the print's pitch. PV-07's max(p, side / divisions) with no end to the divisions is p. */
+export const PRINT_DIVISIONS = Number.POSITIVE_INFINITY;
 
 /**
  * The preview grid's pitch. The preview runs the same checks as a job, so it
@@ -310,8 +312,15 @@ export function previewPitch(p: number, side: number, divisions: number): number
   return Math.min(2.5, Math.max(p, side / divisions));
 }
 
+/** A flat smooth face takes its points' x and z from the relief's (SmoothFace), so it has no radius and no spacing. */
+const NO_GRID = { r: 0, u0: 0, du: 0, v0: 0, dv: 0 } as const;
+
 const rowOf = (base: number, cols: number, j: number) => Array.from({ length: cols }, (_, i) => base + j * cols + i);
 const columnOf = (base: number, cols: number, rows: number, i: number) => Array.from({ length: rows }, (_, j) => base + j * cols + i);
+
+/** The wall at its thickest, as its settings have it: the maximum thickness, or a thick border's (C-13) if that is more. */
+const thickest = (s: { tMax: number; borderStyle: 'thick' | 'thin'; borderThickness?: number }): number =>
+  Math.max(s.tMax, s.borderStyle === 'thick' ? s.borderThickness ?? 0 : 0);
 
 /**
  * RF-01: the triangle levels (C-36, C-37, WR-31) apply to the job and its
@@ -366,10 +375,12 @@ export function previewCylinder(photo: Rgba8, given: Partial<CylinderSettings> =
     for (const spoke of fitterParts(s).spokes) m.prism(spoke, 0, f.thickness, tB);
   }
   const phiC = (s.facingAngle * Math.PI) / 180;
+  const across = 2 * (inside ? R : R + thickest(s));
   const parts = m.finish();
   return {
     shape: 'cylinder',
     ...parts,
+    size: [across, across, H],
     // PM-02: the half wall, rims and all, is drawn again turned half a turn about the axis; the fitter is drawn once.
     ...(half ? { ...boundsWithTurn(parts.boundsMin, parts.boundsMax), halfTurn: { first: 0, count: wall } } : {}),
     smooth: face,
@@ -395,23 +406,24 @@ export function previewNightlight(photo: Rgba8, given: Partial<NightlightSetting
   const n = nightlightSamples(photo, { ...settings, pitch });
   const s = n.settings;
   const d = n.derived;
-  const { nU, nV, depth: D } = n.panel;
+  const { nU, nV, depth: D, insets } = n.panel;
   const W = s.width, H = s.height;
   const tB = s.borderThickness ?? s.tMax;
   const cols = nU + 1, rows = nV + 1;
   const m = new Mesher();
+  // NL-32, NL-36: each row runs from side to side of the panel's outline at its height.
+  const point = (i: number, j: number, y: number): V3 => [columnX(i, nU, W, insets[j]), y, H - (j * H) / nV];
   // PV-30: the lit face is the smooth face at y = D, facing the lamp behind it (+Y).
-  const sample = (i: number, j: number, y: (t: number) => number): GridPoint => {
+  const sample = (i: number, j: number): GridPoint => {
     const t = n.panel.thickness[j * cols + i];
-    const x = (i * W) / nU, z = H - (j * H) / nV;
-    return { p: [x, y(t), z], t, litP: [x, D, z], litN: [0, 1, 0] };
+    return { p: point(i, j, D - t), t, litP: point(i, j, D), litN: [0, 1, 0] };
   };
-  const relief = m.grid(cols, rows, false, (i, j) => sample(i, j, (t) => D - t));
-  // PM-01: the smooth face on the plane y = D, drawn from the relief grid's points; only its edges, where the rims join it, are built.
-  const smoothAt = (i: number, j: number): V3 => [(i * W) / nU, D, H - (j * H) / nV];
+  const relief = m.grid(cols, rows, false, sample);
+  // PM-01: the smooth face on the plane y = D, each point opposite its relief point (NL-36); only its edges, where the rims
+  // join it, are built.
+  const smoothAt = (i: number, j: number): V3 => point(i, j, D);
   const face: SmoothFace = {
-    kind: 'plane', cols, rows, first: 0, count: m.indexCount(), r: 0, y: D,
-    u0: 0, du: W / nU, v0: H, dv: -H / nV,
+    kind: 'plane', cols, rows, first: 0, count: m.indexCount(), y: D, ...NO_GRID,
     normals: faceNormals(cols, rows, false, cols, smoothAt),
   };
   const smooth = m.smoothEdges(relief, cols, smoothAt, face.normals);
@@ -427,9 +439,12 @@ export function previewNightlight(photo: Rgba8, given: Partial<NightlightSetting
   const angles = clipAngles(s);
   const arc = (r: number) => angles.map((a) => clipPoint(cx, cy, r, a));
   m.band(arc(d.outerRadius), arc(d.innerRadius), s.clip === 'ring', 0, s.clipHeight, tB);
+  // The clip reaches its outer radius behind its axis, or, a C, as far as its two ends (NL-23, NL-24).
+  const behind = d.outerRadius * (s.clip === 'ring' ? 1 : Math.cos((s.openingAngle * Math.PI) / 360));
   return {
     shape: 'nightlight',
     ...m.finish(),
+    size: [Math.max(W, 2 * d.outerRadius), thickest(s) + s.standoff + behind, H],
     smooth: face,
     tMin: s.tMin,
     profile: s.profile,
@@ -472,17 +487,40 @@ export function previewDome(photo: Rgba8, given: Partial<DomeSettings> = {}, div
   const thetaR = (j: number) => g.reliefStart + ((g.thetaBot - g.reliefStart) * j) / nV;
   const thetaS = (j: number) => g.smoothStart + ((g.thetaBot - g.smoothStart) * j) / nV;
   const scale = (v: V3, r: number): V3 => [v[0] * r, v[1] * r, v[2] * r];
+  // DM-106, DM-107: with the pointed pole, the rows at θ ≥ θ_p lie on the cone, the relief t along m(φ) from its smooth
+  // point, and the relief's pole on the axis (R + t) / sin κ below the centre. DM-86: such a sample is lit at its
+  // smooth point on the cone, with the normal −m(φ).
+  const thetaP = g.thetaP;
+  const onCone = (theta: number) => thetaP !== null && theta >= thetaP;
+  const coneAt = (i: number, j: number): { smooth: V3; m: V3 } => {
+    const c = conePoint(R, thetaP!, thetaR(j));
+    const phi = ds.phis[i];
+    return { smooth: [c.rho * Math.sin(phi), -c.rho * Math.cos(phi), c.z], m: direction(thetaP!, phi) };
+  };
   // PV-30: the lit face is the inner face, its normal pointing to the centre.
   const sample = (i: number, j: number, p: V3): GridPoint => {
     const t = ds.thickness[j * nU + i];
+    if (onCone(thetaR(j))) {
+      const { smooth, m: mm } = coneAt(i, j);
+      return { p, t, litP: smooth, litN: [-mm[0], -mm[1], -mm[2]] };
+    }
     const n = direction(thetaR(j), ds.phis[i]);
     return { p, t, litP: scale(n, g.outside ? R : R - t), litN: [-n[0], -n[1], -n[2]] };
   };
-  const reliefFace = m.grid(nU, rows, true, (i, j) => sample(i, j, scale(direction(thetaR(j), ds.phis[i]), R + sign * ds.thickness[j * nU + i])));
+  const reliefAt = (i: number, j: number): V3 => {
+    const t = ds.thickness[j * nU + i];
+    if (!onCone(thetaR(j))) return scale(direction(thetaR(j), ds.phis[i]), R + sign * t);
+    if (j === nV) return [0, 0, (R + t) / Math.cos(thetaP!)]; // the pole, cos θ_p = −sin κ
+    const { smooth, m: mm } = coneAt(i, j);
+    return [smooth[0] + t * mm[0], smooth[1] + t * mm[1], smooth[2] + t * mm[2]];
+  };
+  const reliefFace = m.grid(nU, rows, true, (i, j) => sample(i, j, reliefAt(i, j)));
   // PM-01: the smooth face on the sphere of radius R, at its own row angles, drawn from the relief grid's points; only
-  // the row the vent's band joins is built. Its points are scale(direction(θ_s, φ), R), from each row's and column's sines.
-  const sinS = Float64Array.from({ length: rows }, (_, j) => Math.sin(thetaS(j)));
-  const cosS = Float64Array.from({ length: rows }, (_, j) => Math.cos(thetaS(j)));
+  // the row the vent's band joins is built. Its points are scale(direction(θ_s, φ), R), from each row's and column's sines;
+  // with the pointed pole, past θ_p, R / cos(θ_s − θ_p) from the centre, on the cone.
+  const radiusS = (j: number) => (onCone(thetaS(j)) ? R / Math.cos(thetaS(j) - thetaP!) : R);
+  const sinS = Float64Array.from({ length: rows }, (_, j) => Math.sin(thetaS(j)) * (radiusS(j) / R));
+  const cosS = Float64Array.from({ length: rows }, (_, j) => Math.cos(thetaS(j)) * (radiusS(j) / R));
   const sinP = ds.phis.map(Math.sin);
   const cosP = ds.phis.map(Math.cos);
   const smoothAt = (i: number, j: number): V3 => [sinS[j] * sinP[i] * R, -sinS[j] * cosP[i] * R, cosS[j] * R];
@@ -490,6 +528,7 @@ export function previewDome(photo: Rgba8, given: Partial<DomeSettings> = {}, div
     kind: 'sphere', cols: nU, rows, first: 0, count: m.indexCount(), r: R, y: 0,
     u0: ds.phis[0], du: (2 * Math.PI) / nU, v0: g.smoothStart, dv: (g.thetaBot - g.smoothStart) / nV,
     normals: faceNormals(nU, rows, true, nU, smoothAt),
+    ...(thetaP === null ? {} : { cone: thetaP }),
   };
   const smoothFace = m.smoothEdges(reliefFace, nU, smoothAt, face.normals);
   // PV-33: neck, lip and the band round the vent, as wall of thickness T_b.
@@ -533,7 +572,10 @@ export function previewDome(photo: Rgba8, given: Partial<DomeSettings> = {}, div
     if (g.outside) m.strip(relief, smooth, true);
     else m.strip(smooth, relief, true);
   }
-  const height = g.zTop + g.rhoO;
+  // DM-106: with the pointed pole the bottom is the cone's point, 1 / sin κ times as far below the centre.
+  const below = thetaP === null ? 1 : -1 / Math.cos(thetaP);
+  const height = g.zTop + g.rhoO * below;
+  const outer = g.outside ? R + thickest(s) : R;
   const parts = m.finish();
   // DM-86: the photo area of DM-33, row by row; both faces of a sample share its row, the smooth face's built points too.
   const photoArea = new Uint8Array(parts.wall.length);
@@ -549,7 +591,7 @@ export function previewDome(photo: Rgba8, given: Partial<DomeSettings> = {}, div
     smooth: face,
     tMin: s.tMin,
     profile: s.profile,
-    // PV-21's lamp only centres the view now (PV-41); the bulb lights the dome (DM-85).
+    // The bulb lights the dome, in place of PV-21's lamp (DM-85).
     lampOrigin: [0, 0, 0],
     lampRange: [-R / 2, R / 2],
     lampDefault: 0,
@@ -564,6 +606,7 @@ export function previewDome(photo: Rgba8, given: Partial<DomeSettings> = {}, div
     straightBelow: true,
     pitch,
     largest: Math.max(2 * g.rhoO, height),
+    size: [2 * outer, 2 * outer, g.zTop + outer * below],
   };
 }
 
@@ -572,9 +615,11 @@ export function previewDome(photo: Rgba8, given: Partial<DomeSettings> = {}, div
  * (the bed side, z = 0 in the file) facing the Front viewer at −Y and the
  * white side facing the lamp behind it. A file point (x, y, z) stands at
  * (W − x, z, y), so the picture reads correctly from the front, as it does
- * from below the bed (CO-14). Each sample's r_c(t) comes from its rounded
- * thicknesses (CO-35); both faces use it. The lamp is on the panel's centre
- * line behind the white side, z_L from the panel's back (CO-36).
+ * from below the bed (CO-14). Each sample's r_c(t), and its depth, come from
+ * CO-35's thicknesses: CO-34's whole layers while Print pitch is on, so that
+ * the lines that print show, and else those before CO-34, the colours as the
+ * lines blend them. Both faces use it. The lamp is on the panel's centre line
+ * behind the white side, z_L from the panel's back (CO-36).
  */
 export function previewColourPanel(photo: Rgba8, settings: Partial<ColourPanelSettings> = {}, divisions = PREVIEW_DIVISIONS): PreviewData {
   const aspect = photo.width / photo.height;
@@ -587,7 +632,7 @@ export function previewColourPanel(photo: Rgba8, settings: Partial<ColourPanelSe
   const s = checked.settings;
   const W = s.width, H = s.height, h = s.layerHeight;
   const { nU, nV } = panelGrid(W, H, pitch);
-  const samples = colourSamples(photo, checked, nU, nV, false);
+  const { layers, thickness } = colourSamples(photo, checked, nU, nV, { compare: false, unrounded: divisions !== PRINT_DIVISIONS });
   const cols = nU + 1, rows = nV + 1;
   const count = cols * rows;
   const r = new Float32Array(3 * count);
@@ -595,12 +640,9 @@ export function previewColourPanel(photo: Rgba8, settings: Partial<ColourPanelSe
   const t = new Float64Array(4);
   let D = 0;
   for (let k = 0; k < count; k++) {
-    let total = 0;
-    for (let b = 0; b < 4; b++) {
-      t[b] = samples.layers[4 * k + b] * h;
-      total += samples.layers[4 * k + b];
-    }
-    depth[k] = total * h;
+    for (let b = 0; b < 4; b++) t[b] = thickness ? thickness[4 * k + b] : layers[4 * k + b] * h;
+    // Whole layers are added up first, so that the depth is the export's z_4 to the last bit.
+    depth[k] = thickness ? t[0] + t[1] + t[2] + t[3] : (layers[4 * k] + layers[4 * k + 1] + layers[4 * k + 2] + layers[4 * k + 3]) * h;
     D = Math.max(D, depth[k]);
     const y = logR(checked.stack, t);
     for (let c = 0; c < 3; c++) r[3 * k + c] = Math.exp(y[c]);
@@ -616,8 +658,7 @@ export function previewColourPanel(photo: Rgba8, settings: Partial<ColourPanelSe
   const back = m.grid(cols, rows, false, (i, j) => sample(i, j, false));
   const frontAt = (i: number, j: number): V3 => sample(i, j, true).p;
   const face: SmoothFace = {
-    kind: 'plane', cols, rows, first: 0, count: m.indexCount(), r: 0, y: 0,
-    u0: W, du: -W / nU, v0: H, dv: -H / nV,
+    kind: 'plane', cols, rows, first: 0, count: m.indexCount(), y: 0, ...NO_GRID,
     normals: faceNormals(cols, rows, false, cols, frontAt),
   };
   const front = m.smoothEdges(back, cols, frontAt, face.normals);
@@ -632,6 +673,7 @@ export function previewColourPanel(photo: Rgba8, settings: Partial<ColourPanelSe
   return {
     shape: 'colour',
     ...mesh,
+    size: [W, 3 * s.tc + thickest(s), H], // CO-13: three color bodies, and the white one behind them
     smooth: face,
     tMin: s.tMin,
     profile: { kind: 'generic-white' },

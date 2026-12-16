@@ -104,16 +104,14 @@ test('TB-01, TB-02: each shape\'s tabs, labelled in one or two words, in the ord
         const sections = sectionsFor(panel, shape);
         for (const id of t.parts) assert.ok(sections.some((s) => within(byId.get(id)!, s)), `${panel}, ${shape}: ${t.id} shows ${id}, which is not this shape's`);
       }
-      // In the page's order: each tab's first part comes after the one before's. The colour panel's saved colour
-      // profiles are the one exception: their tab sits beside Filament (TB-10).
-      const ordered = tabs.filter((t) => t.id !== 'cf-saved');
-      const firsts = ordered.map((t) => Math.min(...t.parts.map((id) => byId.get(id)!.at)));
-      for (let k = 1; k < firsts.length; k++) assert.ok(firsts[k - 1] < firsts[k], `${panel}, ${shape}: ${ordered[k].label} before ${ordered[k - 1].label}`);
+      // In the page's order: each tab's first part comes after the one before's.
+      const firsts = tabs.map((t) => Math.min(...t.parts.map((id) => byId.get(id)!.at)));
+      for (let k = 1; k < firsts.length; k++) assert.ok(firsts[k - 1] < firsts[k], `${panel}, ${shape}: ${tabs[k].label} before ${tabs[k - 1].label}`);
     }
   }
   // Inputs open with Project, Shape and Photo together; the shape's own settings follow; then Tone, and Filament.
   for (const shape of SHAPE_NAMES) {
-    const tabs = tabsFor('inputs', shape).filter((t) => t.id !== 'cf-saved');
+    const tabs = tabsFor('inputs', shape);
     assert.deepEqual(tabs[0].parts.slice(0, 3), ['project-section', 'shape-section', 'photo-section']);
     const own = tabs.map((t) => !!t.own);
     assert.deepEqual(own, tabs.map((_, k) => k >= 1 && k <= own.lastIndexOf(true)), `${shape}: its own tabs come together, after Start`);
@@ -156,20 +154,19 @@ test('TB-09, TB-12: the Model section\'s status, warnings and refusals share the
   }
 });
 
-test('TB-10: one Filament tab holds the profile in use, Calibrate a filament and the saved profiles\' files; Reset tone is on Tone', () => {
+test('TB-10, SF-30, SF-31: one Filament tab holds the profile in use and the buttons of the saved profiles and of Calibrate a filament; Reset tone is on Tone; no tab holds saved profiles', () => {
   for (const shape of SHAPE_NAMES) {
     const tabs = tabsFor('inputs', shape);
     const on = (id: string) => tabs.find((t) => t.parts.some((p) => within(byId.get(id)!, byId.get(p)!)))?.id;
-    for (const id of ['tone-profile', 'light-ratio', 'cal-open', 'profile-delete', 'profile-save-file', 'profile-load-file', 'profile-status']) assert.equal(on(id), 'filament', `${shape}: ${id}`);
+    for (const id of ['tone-profile', 'light-ratio', 'saved-open', 'cal-open']) assert.equal(on(id), 'filament', `${shape}: ${id}`);
     assert.equal(on('tone-reset'), 'tone', `${shape}: Reset tone`);
     assert.equal(tabs.filter((t) => t.label === 'Filament').length, 1);
   }
-  assert.match(html, /<button id="cal-open" type="button">Calibrate a filament<\/button>/);
-  // The colour panel's saved colour profiles keep a tab of their own, beside Filament: the two would not fit together.
-  const colour = tabsFor('inputs', 'colour').map((t) => t.id);
-  assert.equal(colour.indexOf('cf-saved'), colour.indexOf('filament') + 1);
-  assert.deepEqual(tabsFor('inputs', 'colour').find((t) => t.id === 'cf-saved')!.parts, ['part-cf-saved']);
-  assert.ok(within(byId.get('cf-saved')!, byId.get('part-cf-saved')!));
+  assert.match(html, /<button id="cal-open" type="button" autocomplete="off">Calibrate a filament<\/button>/);
+  // The colour panel's tabs end as every shape's do. A choice of the tab it had for saved colour profiles is dropped.
+  assert.deepEqual(tabsFor('inputs', 'colour').map((t) => t.label), ['Start', 'Size', 'Layers', 'Filaments', 'Mix', 'Tone', 'Adjust', 'Filament']);
+  const store: KeyValueStore = { getItem: () => JSON.stringify({ inputs: { colour: 'cf-saved' }, outputs: {} }), setItem: () => undefined };
+  assert.equal(openingTab('inputs', 'colour', loadTabs(store).inputs.colour), 'start');
 });
 
 test('TB-11: calibrating opens in the middle of the page, in place of the preview: the strip and its exports, the White window and steps, the photo, its reading and Save', () => {
@@ -180,7 +177,7 @@ test('TB-11: calibrating opens in the middle of the page, in place of the previe
   const order = ['cal-kind-label', 'strip-3mf', 'strip-stl', 'strip-note', 'cstrip-3mf', 'cstrip-stl', 'cstrip-note', 'white-window-open', 'photo-steps', 'cal-photo', 'cal-canvas', 'cal-values', 'cal-name', 'cal-save', 'cal-saved'];
   for (const id of order) assert.ok(within(byId.get(id)!, view), `${id} is in the calibration`);
   for (let k = 1; k < order.length; k++) assert.ok(byId.get(order[k - 1])!.at < byId.get(order[k])!.at, `${order[k - 1]} before ${order[k]}`);
-  assert.match(html, /<button id="cal-close" type="button" class="quiet">Close<\/button>/);
+  assert.match(html, /<button id="cal-close" type="button" class="quiet" autocomplete="off">Close<\/button>/);
   // Outputs keeps no strip: its tabs and sections hold none of the strips' exports.
   for (const id of ['strip-3mf', 'cstrip-3mf', 'strip-section']) assert.ok(!byId.get(id) || !within(byId.get(id)!, byId.get('outputs')!), id);
   // The page opens it from Filament and closes it with Close; a saved profile shows in Filament at once (FC-41).
@@ -195,7 +192,7 @@ test('TB-12: Show the checks opens the validator\'s list over the preview, in a 
   assert.equal(box.attrs.role, 'dialog');
   assert.ok(within(byId.get('checks')!, box) && within(byId.get('checks-close')!, box));
   assert.match(css, /#checks-box #checks \{[^}]*overflow-y: auto;/);
-  assert.match(html, /<button id="checks-show" type="button" class="quiet" disabled>Show the checks<\/button>/);
+  assert.match(html, /<button id="checks-show" type="button" class="quiet" disabled autocomplete="off">Show the checks<\/button>/);
   for (const needle of ["$('checks-show').addEventListener('click', () => showChecksBox(true));", "$('checks-close').addEventListener('click', () => showChecksBox(false));", "event.key === 'Escape' && !$('checks-box').hidden", 'The validator passed all ${count} checks.']) {
     assert.ok(mainSource.includes(needle), needle);
   }
@@ -207,6 +204,13 @@ test('TB-13: the page\'s title bar and its browser tab say Lithophun; the other 
   assert.ok(!/lithophane<\/title>|· Lithophane/.test(html));
   assert.match(await text('web/licenses.html'), /<title>Lithophun licenses<\/title>/);
   assert.match(await text('web/check.html'), /<title>Lithophun device check<\/title>/);
+});
+
+test('TB-03: every slider is 16 pixels tall, whatever height the browser would give it, so that a tab is as tall in each', () => {
+  // The one rule for all of them says so, and the only other rule for a slider, the White window's, leaves it alone.
+  const height = (rule: string) => /(?:^|[\s;])(?:(?:min|max)-)?(?:height|block-size):\s*([^;]+);/.exec(rule)?.[1] ?? null;
+  const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*range[^{}]*)\{([^{}]*)\}/g)];
+  assert.deepEqual(rules.map(([, selector, rule]) => [selector.trim(), height(rule)]), [['input[type=range]', '16px'], ['#ww-controls input[type=range]', null]]);
 });
 
 // ---- TB-04, TB-06, TB-07, TB-05: choosing among the tabs.

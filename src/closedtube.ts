@@ -1,7 +1,8 @@
 // A closed upright tube with open ends: a relief face at radius R + t, a
 // smooth face at radius R that keeps only its top and bottom rings, and two
 // rims. Shared by the experiments' test tube (D-07 to D-10) and the slice-1
-// cylinder (M-20 to M-24, M-31), which use the same triangle tables.
+// cylinder (M-20 to M-24, M-31), which use the same triangle tables. The
+// cylinder's smooth face can have grooves from ring to ring (CE-05).
 
 import type { Mesh } from './mesh.js';
 
@@ -23,6 +24,8 @@ export interface ClosedTubeInput {
   inside?: boolean;
   /** The heights of rows 0 … n_v when they are not evenly spaced (BJ-03's upper part); otherwise row j is at height − j · rowPitch. */
   rowZ?: Float64Array;
+  /** CE-05: how deep the smooth face is cut into the wall at each column, in both its rings; without it the face is round. */
+  smoothCut?: Float64Array;
 }
 
 /** 2 · n_u · (n_v + 3) triangles with both rims (M-24, D-10). */
@@ -65,10 +68,12 @@ export function closedTubeMesh(input: ClosedTubeInput): Mesh {
       positions[w++] = z;
     }
   }
+  const { smoothCut } = input;
   for (const z of rowZ ? [rowZ[0], rowZ[nV]] : [height, height - nV * rowPitch]) {
     for (let i = 0; i < nU; i++) {
-      positions[w++] = radius * sinPhi[i];
-      positions[w++] = -radius * cosPhi[i];
+      const rho = smoothCut ? radius + side * smoothCut[i] : radius;
+      positions[w++] = rho * sinPhi[i];
+      positions[w++] = -rho * cosPhi[i];
       positions[w++] = z;
     }
   }

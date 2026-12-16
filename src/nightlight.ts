@@ -1,9 +1,12 @@
 // Nightlight shade: a flat panel (S1) with a
 // clip on its back that slides into the gap round a plug-in night light's
-// bulb base. Panel, plate, web and clip are united by the parts kernel into
-// one body that prints upright with no supports. Rules NL-01 to NL-30, with
-// the band join (BJ-01 to BJ-07): the kernel
-// is given only a short piece of the panel's bottom band.
+// bulb base. The panel has round corners; its picture comes out of the border in
+// a smooth curve at its sides and at 45° under the border above it, and a fine
+// groove in its side edges takes the slicers' seams (NL-31 to NL-39, in
+// src/panel.ts). Panel, plate, web and clip are united by the parts kernel into
+// one body that prints upright with no supports. Rules NL-01 to NL-39, with the
+// band join (BJ-01 to BJ-07): the kernel is given only a short piece of the
+// panel's bottom band.
 
 import type { Mesh } from './mesh.js';
 import type { Rgba8 } from './png.js';
@@ -11,7 +14,7 @@ import type { ToneCurve, ToneSettings } from './photo.js';
 import type { JoinMethod, PhotoFit } from './cylinder.js';
 import { checkTone, Refusal, toneOf } from './cylinder.js';
 import { GENERIC_WHITE, type ProfileSpec } from './profile.js';
-import { buildPanel, panelCounts, panelGrid, panelMesh, type PhotoRect } from './panel.js';
+import { buildPanel, cornerInset, flatPanelMesh, panelCounts, panelGrid, panelMesh, type Panel, type PhotoRect, type SeamGroove } from './panel.js';
 import { uniteParts, type Part } from './kernel.js';
 import { bandJoin, cutHeight } from './bandjoin.js';
 import { moveToOrigin } from './closedtube.js';
@@ -42,6 +45,8 @@ export interface NightlightSettings {
   webHeight: number;
   /** NL-13: 0 to 20 mm. */
   shoulder: number;
+  /** NL-14: 0 to 12 mm, the radius of the panel's four corners; 0 leaves them square. */
+  cornerRadius: number;
   /** C-14. */
   fit: PhotoFit;
   /** C-17: only upright is allowed for this shape (NL-20). */
@@ -77,6 +82,7 @@ export const NIGHTLIGHT_DEFAULTS: Readonly<NightlightSettings> = Object.freeze({
   standoff: 22,
   webHeight: 6,
   shoulder: 4,
+  cornerRadius: 6,
   fit: 'keep',
   orientation: 'upright',
   tMin: 0.8,
@@ -174,6 +180,7 @@ export function checkNightlight(input: NightlightSettings, aspect: number): { se
   inRange('NL-10', 'clip wall', s.clipWall, 1.2, 4.0);
   inRange('NL-12', 'web height', s.webHeight, 0.8, 20);
   inRange('NL-13', 'shoulder clearance', s.shoulder, 0, 20);
+  inRange('NL-14', 'corner radius', s.cornerRadius, 0, 12);
   if (s.fit !== 'keep' && s.fit !== 'fill') throw new Refusal('C-14', `photo fit ${String(s.fit)} is not Keep proportions or Fill`);
   inRange('C-05', 'minimum thickness', s.tMin, 0.2, 5.0);
   inRange('C-06', 'maximum thickness', s.tMax, 0, 20.0);
@@ -300,8 +307,8 @@ export interface NightlightSamples {
   settings: NightlightSettings;
   warnings: string[];
   derived: Derived;
-  /** The panel and its map; its mesh is empty when the samples were taken for the band join. */
-  panel: ReturnType<typeof buildPanel>;
+  /** The panel's grid and its thickness map. */
+  panel: Panel;
   /** G-10: T_b for Thick, t_min for Thin. */
   borderValue: number;
   axis: Vec2;
@@ -310,15 +317,16 @@ export interface NightlightSamples {
   clip: Vec2[][];
 }
 
-/** NL-20 to NL-26: the panel and the parts to unite with it. With `withPanelMesh` false, the panel's own mesh is not built (BJ-02, BJ-03). */
-export function nightlightSamples(photo: Rgba8, settings: Partial<NightlightSettings> = {}, withPanelMesh = true): NightlightSamples {
+/** NL-20 to NL-26: the panel's samples and the parts to unite with it. */
+export function nightlightSamples(photo: Rgba8, settings: Partial<NightlightSettings> = {}): NightlightSamples {
   if (photo.width < 1 || photo.height < 1) throw new Refusal('NL-02', 'the photo has no pixels');
   const { settings: s, warnings } = checkNightlight({ ...NIGHTLIGHT_DEFAULTS, ...settings }, photo.width / photo.height);
   const d = derive(s);
   const tone: ToneSettings = toneOf(s);
   const borderValue = s.borderStyle === 'thick' ? (s.borderThickness ?? s.tMax) : s.tMin;
 
-  // NL-20, NL-21: the panel, with the bottom band.
+  // NL-20, NL-21: the panel, with the bottom band; NL-31 to NL-34 and NL-37: its round corners, its window, and how the
+  // picture meets the border.
   const panel = buildPanel(photo, {
     width: s.width,
     height: s.height,
@@ -326,9 +334,9 @@ export function nightlightSamples(photo: Rgba8, settings: Partial<NightlightSett
     borderWidth: s.borderWidth,
     bottomBand: d.bottomBand,
     borderValue,
+    cornerRadius: s.cornerRadius,
     wholePictureArea: s.fit === 'fill' || s.lock,
     tone,
-    mesh: withPanelMesh,
   });
   const D = panel.depth;
   const W = s.width;
@@ -336,8 +344,10 @@ export function nightlightSamples(photo: Rgba8, settings: Partial<NightlightSett
   const cy = D + s.standoff;
   const ri = d.innerRadius, ro = d.outerRadius;
 
-  // NL-26: the plate joins the smooth face to the clip's wall at ψ = 180°; the web stiffens it outside the gap.
-  const plate: Box3 = { min: [Math.max(0, cx - ro), D - 0.4, 0], max: [Math.min(W, cx + ro), D + s.standoff - ri - s.clipWall / 2, s.clipHeight] };
+  // NL-26: the plate joins the smooth face to the clip's wall at ψ = 180°, and stays e inside the panel's sides, so that it
+  // never shows past a round corner and no edge of it lies on one's; the web stiffens it outside the gap.
+  const e = s.cornerRadius > 0 ? cornerInset(0, s.height, s.cornerRadius) + 0.5 : 0;
+  const plate: Box3 = { min: [Math.max(e, cx - ro), D - 0.4, 0], max: [Math.min(W - e, cx + ro), D + s.standoff - ri - s.clipWall / 2, s.clipHeight] };
   const web: Box3 | null = d.web ? { min: [cx - 1.5, D - 0.4, 0], max: [cx + 1.5, D + s.standoff - ro - s.shoulder, s.webHeight] } : null;
   return { settings: s, warnings, derived: d, panel, borderValue, axis: [cx, cy], plate, web, clip: clipPolygons(s, cx, cy) };
 }
@@ -347,10 +357,37 @@ export function nightlightCut(s: NightlightSettings): number {
   return cutHeight(Math.max(s.clipHeight, s.webHeight));
 }
 
-/** BJ-02: lower part A, the panel z_s tall: one cell down, rows at z = z_s and z = 0, the full grid's columns, every sample at the border value. */
+/** NL-31: how far the panel's outline lies in from each side at height z. */
+const outline = (s: NightlightSettings) => (z: number) => cornerInset(z, s.height, s.cornerRadius);
+
+/**
+ * NL-35: the heights of the side edges' points below the cut, from the top
+ * down: every grid row but the lowest that lies more than p/4 below z_s, then
+ * z = 0. The grid's lowest row is z = 0 itself.
+ */
+export function rowsBelowCut(n: NightlightSamples, zs: number): number[] {
+  const { nV } = n.panel;
+  const H = n.settings.height;
+  const rows: number[] = [];
+  for (let j = 0; j < nV; j++) {
+    const z = H - (j * H) / nV;
+    if (z < zs - n.settings.pitch / 4) rows.push(z);
+  }
+  return [...rows, 0];
+}
+
+/**
+ * BJ-02: lower part A, the panel z_s tall, with the full grid's columns and
+ * every sample at the border value. With square corners it is one cell down,
+ * with rows at z = z_s and z = 0. NL-35: with round ones it is the outline's
+ * own solid, its side edges with the rows of rowsBelowCut, and points along
+ * its edges only.
+ */
 export function lowerPanel(n: NightlightSamples, zs: number): Mesh {
   const { nU, depth: D } = n.panel;
-  return panelMesh(nU, 1, n.settings.width, zs, D, new Float64Array(2 * (nU + 1)).fill(n.borderValue));
+  const { width: W, cornerRadius } = n.settings;
+  if (!(cornerRadius > 0)) return panelMesh(nU, 1, W, zs, D, new Float64Array(2 * (nU + 1)).fill(n.borderValue));
+  return flatPanelMesh(nU, W, D - n.borderValue, D, Float64Array.from([zs, ...rowsBelowCut(n, zs)]), outline(n.settings));
 }
 
 /** BJ-03: the panel grid's last row more than p/4 above z_s: upper part B keeps rows 0 to this one. */
@@ -363,9 +400,36 @@ export function lastPanelRow(n: NightlightSamples, zs: number): number {
 }
 
 /**
+ * NL-38: the seam groove in the panel's two side edges, where slicers start
+ * and end their outer walls instead of on the picture. It is in the grid's
+ * rows where it is at least 0.05 mm deep, but not in the top two, nor in upper
+ * part B's lowest grid row or any below that. So the top edge, the join along
+ * the cut and lower part A are as they are without it. There is none where the
+ * border is under 2 mm thick or under 2 mm wide.
+ */
+export function seamGroove(n: NightlightSamples): SeamGroove | undefined {
+  const { height: H, borderWidth } = n.settings;
+  if (n.borderValue < 2 || borderWidth < 2) return undefined;
+  const { nV, depth: D } = n.panel;
+  const lowest = lastPanelRow(n, nightlightCut(n.settings));
+  let first = 0;
+  const depths: number[] = [];
+  for (let j = 2; j < lowest; j++) {
+    const z = H - (j * H) / nV;
+    const g = Math.min(0.6, z - n.derived.bottomBand + 0.4, H - borderWidth / 2 - z);
+    if (g < 0.05) continue;
+    if (depths.length === 0) first = j;
+    depths.push(g);
+  }
+  return depths.length > 0 ? { y: D - n.borderValue / 2, first, depths } : undefined;
+}
+
+/**
  * BJ-03: upper part B: the grid's rows more than p/4 above z_s with their
  * samples, then one row at z = z_s at the border value, without the bottom
- * edge wall (M-15), so it is open along the cut.
+ * edge wall (M-15), so it is open along the cut. Each row runs from side to
+ * side of the outline at its own height (NL-35). The seam groove is in this
+ * part alone (NL-38).
  */
 export function upperPanel(n: NightlightSamples, zs: number): Mesh {
   const { nU, nV, depth: D } = n.panel;
@@ -380,7 +444,13 @@ export function upperPanel(n: NightlightSamples, zs: number): Mesh {
   const thickness = new Float64Array(rows * cols);
   thickness.set(n.panel.thickness.subarray(0, (last + 1) * cols));
   thickness.fill(n.borderValue, (last + 1) * cols);
-  return panelMesh(nU, rows - 1, n.settings.width, H, D, thickness, { rowZ, bottomWall: false });
+  return panelMesh(nU, rows - 1, n.settings.width, H, D, thickness, { rowZ, bottomWall: false, inset: outline(n.settings), groove: seamGroove(n) });
+}
+
+/** The whole panel in one piece, which the tests unite with the parts behind it to check the band join against (BT-02). */
+export function wholePanel(n: NightlightSamples): Mesh {
+  const { nU, nV, depth, thickness } = n.panel;
+  return panelMesh(nU, nV, n.settings.width, n.settings.height, depth, thickness, { inset: outline(n.settings), groove: seamGroove(n) });
 }
 
 /** NL-26: the plate, the clip and the web, as parts for the kernel. */
@@ -400,7 +470,7 @@ export function nightlightKernelParts(n: NightlightSamples): Part[] {
  * whole panel instead, as before the band join; the tests keep it (BT-02).
  */
 export async function buildNightlight(photo: Rgba8, settings: Partial<NightlightSettings> = {}, join: JoinMethod = 'band'): Promise<NightlightModel> {
-  const samples = nightlightSamples(photo, settings, join === 'whole');
+  const samples = nightlightSamples(photo, settings);
   const { settings: s, warnings, derived: d, panel, axis, plate, web } = samples;
   const D = panel.depth;
   const W = s.width;
@@ -408,7 +478,7 @@ export async function buildNightlight(photo: Rgba8, settings: Partial<Nightlight
   const ri = d.innerRadius, ro = d.outerRadius;
   let mesh: Mesh;
   if (join === 'whole') {
-    mesh = await uniteParts([{ kind: 'mesh', mesh: panel.mesh }, ...nightlightKernelParts(samples)]); // NL-27
+    mesh = await uniteParts([{ kind: 'mesh', mesh: wholePanel(samples) }, ...nightlightKernelParts(samples)]); // NL-27
   } else {
     const zs = nightlightCut(s);
     const lower = await uniteParts([{ kind: 'mesh', mesh: lowerPanel(samples, zs) }, ...nightlightKernelParts(samples)]);

@@ -6,10 +6,15 @@
 // (LITHOPHUN_TEST=color), and the device check still builds the color panel,
 // since it measures the device. A later version of the web release brings
 // them back.
+//
+// WR-85: COLOR_HELD_BACK is the one switch for color. The page's code and the
+// Node command read it here, and tools/site-files.mjs reads it in the built
+// module for what the main page and the About page say and offer (WR-86), so
+// that no page offers color while another holds it back.
 
 import { Refusal } from './refusal.js';
 
-/** Whether the color panel and the color strip are held back. */
+/** Whether the color panel and the color strip are held back, everywhere (WR-85): true or false, set here alone. */
 export const COLOR_HELD_BACK = true;
 
 /**

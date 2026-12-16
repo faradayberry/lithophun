@@ -8,7 +8,7 @@ import { derive, NIGHTLIGHT_DEFAULTS } from './nightlight.js';
 import { LAMP_TEMPERATURE } from './preview-light.js';
 import { formatValue } from './slider.js';
 import { colourLockedHeight, COLOUR_PANEL_DEFAULTS } from './colour-panel.js';
-import { shortestSlot } from './dome.js';
+import { POINT_ANGLE, shortestSlot } from './dome.js';
 
 export type SettingGroup = 'cylinder' | 'nightlight' | 'dome' | 'colour' | 'tone' | 'lighting';
 
@@ -83,6 +83,7 @@ export const NUMERIC_SETTINGS: readonly NumericSetting[] = [
     mm('nl-clip-height', 'clipHeight', 0.8, 20, ['NL-09'], 'clip height'),
     mm('nl-width', 'width', 30, 150, ['NL-03'], 'width'),
     mm('nl-height', 'height', 30, 150, ['NL-04', 'NL-28'], 'height'),
+    mm('nl-corner', 'cornerRadius', 0, 12, ['NL-14'], 'corner radius'),
     deg('nl-opening', 'openingAngle', 60, 160, ['NL-08'], 'opening angle'),
     mm('nl-wall', 'clipWall', 1.2, 4, ['NL-10'], 'clip wall'),
     // The smallest start any base diameter and clip wall give: (8 − 0.2) / 2 + 1.2 + 2.
@@ -122,6 +123,8 @@ export const NUMERIC_SETTINGS: readonly NumericSetting[] = [
     pitch('dm-pitch', 'DM-17', ['DM-39', 'DM-27']),
     mm('dm-border-width', 'borderWidth', 0, 50, ['C-12', 'DM-39'], 'border width'),
     borderThickness('dm-border-thickness'),
+    // DM-105: the point angle, under the Pointed pole switch while it is on (DM-50).
+    deg('dm-point-angle', 'pointAngle', POINT_ANGLE.lo, POINT_ANGLE.hi, ['DM-105', 'DM-39'], 'point angle'),
   ]),
   // Colour panel, with its Colour filaments section (CO-74).
   ...group('colour', [

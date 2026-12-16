@@ -163,12 +163,24 @@ test('C-04 to C-10 reach every shape: a uniform grey photo gives each photo samp
       for (const profile of [GENERIC_WHITE, stored]) {
         const common = { tMin: 0.9, tMax: 3.4, curve, polarity, brightness: -0.15, contrast: 0.3, gamma: 0.8, profile };
         const expected = toneMapper({ ...common, profile: profileFrom(profile) })(ys);
-        const cyl = cylinderSamples(photo, { ...common, diameter: 40, height: 30, pitch: 0.5, fitter: false });
-        const nl = nightlightSamples(photo, { ...common, pitch: 0.5 });
+        // Under a Thin border, which has no slope (CE-03, NL-34), and from 1.5 mm inside the picture's left and right edges,
+        // where it has come out of the border (CE-02, NL-37), each sample is the curve's alone; on the shade, with square corners.
+        const cyl = cylinderSamples(photo, { ...common, borderStyle: 'thin', diameter: 40, height: 30, pitch: 0.5, fitter: false });
+        const { s0, s1 } = cyl.layouts[0];
+        const inner = cyl.inPhoto.map((v, k) => {
+          const s = ((k % cyl.nU) * cyl.wrap) / cyl.nU;
+          return v && Math.min(s - s0, s1 - s) >= 1.5 ? 1 : 0;
+        });
+        const nl = nightlightSamples(photo, { ...common, cornerRadius: 0, borderStyle: 'thin', pitch: 0.5 });
+        const { nU, inPhoto: nlPhoto, rect } = nl.panel;
+        const inside = nlPhoto.map((v, k) => {
+          const x = ((k % (nU + 1)) * nl.settings.width) / nU;
+          return v && x - rect.x0 >= 1.5 && rect.x1 - x >= 1.5 ? 1 : 0;
+        });
         const dm = domeSamples(photo, { ...common, sphereDiameter: 60, holderSize: 45, bulbDiameter: 30, pitch: 0.5, photoKind: 'map' });
         const shapes: [string, Float64Array, Uint8Array][] = [
-          ['cylinder', cyl.thickness, cyl.inPhoto],
-          ['nightlight', nl.panel.thickness, nl.panel.inPhoto],
+          ['cylinder', cyl.thickness, inner],
+          ['nightlight', nl.panel.thickness, inside],
           ['dome', dm.thickness, dm.inPhoto],
         ];
         for (const [name, thickness, inPhoto] of shapes) {
@@ -368,7 +380,7 @@ test('C-13: the border thickness equals t_max and follows it until it is set', (
     for (const [name, thickness, inPhoto] of [['cylinder', cyl.thickness, cyl.inPhoto], ['dome', dm.thickness, dm.inPhoto]] as const) {
       let border = 0;
       for (let k = 0; k < thickness.length; k++) {
-        if (inPhoto[k]) continue;
+        if (inPhoto[k] || (name === 'cylinder' && k % cyl.nU === 0)) continue; // at the back, the groove for the seams (CE-04)
         border++;
         if (thickness[k] !== tMax) assert.fail(`${name}: border sample ${k} is ${thickness[k]}, not ${tMax}`);
       }

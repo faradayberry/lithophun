@@ -135,6 +135,7 @@ export class PanelTabs {
   private button(panel: PanelName, t: PanelTab): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = 'button';
+    b.setAttribute('autocomplete', 'off'); // PS-04
     b.id = this.buttonId(panel, t.id);
     b.dataset.tab = t.id;
     b.setAttribute('role', 'tab');

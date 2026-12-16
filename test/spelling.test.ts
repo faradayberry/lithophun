@@ -21,7 +21,7 @@ import { PRODUCT_HEADER } from '../src/stl.js';
 
 interface SiteFiles {
   PAGES: string[];
-  pageText(root: string, name: string): string;
+  pageText(root: string, name: string, heldBack?: boolean): string;
   galleryPictures(root: string): string[];
 }
 const site = (await import(new URL('../../tools/site-files.mjs', import.meta.url).href)) as SiteFiles;
@@ -31,14 +31,15 @@ const site = (await import(new URL('../../tools/site-files.mjs', import.meta.url
  * gives (WR-78's examples and their families: color, gray, center, meter,
  * license, analyze, normalize, behavior, favorite, fiber, aluminum, canceled,
  * modeling, labeled, catalog, dialog and the like), and a few chiefly British
- * words such as anticlockwise.
+ * words such as anticlockwise; and disc, whose main spelling Merriam-Webster
+ * gives as disk.
  */
 const BRITISH = new RegExp('\\b(' + [
   '\\w*colour\\w*', '\\w*behaviour\\w*', '\\w*favour\\w*', '\\w*flavour\\w*', '\\w*honour\\w*', '\\w*humour\\w*', '\\w*labour\\w*', '\\w*neighbour\\w*',
   'rumour\\w*', 'harbour\\w*', 'armour\\w*', 'vapour\\w*', 'odour\\w*', 'vigour\\w*', 'endeavour\\w*', 'parlour\\w*', 'saviour\\w*', 'splendour\\w*', 'tumour\\w*',
   '\\w*centre\\w*', '\\w*centred', '\\w*centring', '\\w*metre\\w*', '\\w*litre\\w*', 'fibre\\w*', 'theatre\\w*', 'calibre\\w*', 'lustre\\w*', 'sabre\\w*', 'sombre', 'spectre\\w*', 'meagre', 'manoeuvr\\w*',
   'licence\\w*', 'defence\\w*', 'offence\\w*', 'pretence\\w*',
-  'grey\\w*', 'aluminium', 'programmes?', 'catalogue\\w*', 'dialogue\\w*', 'analogue\\w*',
+  'grey\\w*', 'discs?', 'aluminium', 'programmes?', 'catalogue\\w*', 'dialogue\\w*', 'analogue\\w*',
   'analys(?:e|ed|es|ing)', 'paralys(?:e|ed|es|ing)', 'catalys(?:e|ed|es|ing)',
   '\\w*(?:organ|real|recogn|normal|optim|minim|maxim|initial|serial|summar|visual|custom|priorit|final|standard|emphas|apolog|author|capital|categor|character|general|local|material|memor|mobil|special|stabil|symbol|synchron|util|central|digit|equal|neutral|rational|random|quant|tessell|parameter|vector|polar|sanit|legal|global|harmon|modern|critic|sympath|item|synthes|hypothes|theor|monet|motor|pressur|raster|triangul)is(?:e|ed|es|ing|ation\\w*)',
   'cancell(?:ed|ing)', 'labell(?:ed|ing)', 'modell(?:ed|ing|er)', 'travell(?:ed|ing|er)', 'levell(?:ed|ing)', 'signall(?:ed|ing)', 'totall(?:ed|ing)', 'fuell(?:ed|ing)', 'channell(?:ed|ing)', 'tunnell(?:ed|ing)', 'counsell\\w*', 'marvell\\w*', 'jewellery', 'woollen', 'dialled', 'dialling', 'equalled', 'equalling',
@@ -52,10 +53,10 @@ function american(text: string, where: string): void {
 }
 
 test('WA-15: the list finds what it is for, and passes American spelling', () => {
-  for (const word of ['colour', 'Colours', 'colourful', 'greyscale', 'grey', 'centre', 'centred', 'millimetres', 'licence', 'Licences', 'analyse', 'normalise', 'normalisation', 'behaviour', 'favourite', 'fibre', 'aluminium', 'cancelled', 'modelling', 'labelled', 'catalogue', 'dialogue', 'anticlockwise', 'lithophun-colour-strip']) {
+  for (const word of ['colour', 'Colours', 'colourful', 'greyscale', 'grey', 'centre', 'centred', 'millimetres', 'licence', 'Licences', 'analyse', 'normalise', 'normalisation', 'behaviour', 'favourite', 'fibre', 'aluminium', 'cancelled', 'modelling', 'labelled', 'catalogue', 'dialogue', 'anticlockwise', 'lithophun-colour-strip', 'disc', 'Discs']) {
     assert.ok([...word.matchAll(BRITISH)].length > 0, word);
   }
-  for (const text of ['color', 'colors', 'colorful', 'grayscale', 'gray', 'center', 'centered', 'millimeters', 'license', 'Licenses', 'analyze', 'normalize', 'behavior', 'favorite', 'fiber', 'aluminum', 'canceled', 'modeling', 'labeled', 'catalog', 'dialog', 'counterclockwise', 'lithophun-color-strip', 'advise', 'exercise', 'promise', 'otherwise', 'precise', 'noise', 'raise', 'surprise', 'licensed', 'Lithophun is licensed under the Apache License, version 2.0.']) {
+  for (const text of ['color', 'colors', 'colorful', 'grayscale', 'gray', 'center', 'centered', 'millimeters', 'license', 'Licenses', 'analyze', 'normalize', 'behavior', 'favorite', 'fiber', 'aluminum', 'canceled', 'modeling', 'labeled', 'catalog', 'dialog', 'counterclockwise', 'lithophun-color-strip', 'disk', 'Disks', 'discount', 'discover', 'advise', 'exercise', 'promise', 'otherwise', 'precise', 'noise', 'raise', 'surprise', 'licensed', 'Lithophun is licensed under the Apache License, version 2.0.']) {
     american(text, text);
   }
 });
@@ -86,6 +87,8 @@ test('WA-15: every page of the site, as it is served, and the words in the galle
   const pages = site.PAGES.filter((p) => p.endsWith('.html'));
   assert.deepEqual(pages, ['index.html', 'check.html', 'gallery.html', 'about.html', 'licenses.html', '404.html']);
   for (const name of pages) american(name === 'licenses.html' ? licensesPageOwnText() : visibleText(site.pageText('.', name)), name);
+  // WR-86: the two pages that say more with color on, as they read then.
+  for (const name of ['index.html', 'about.html']) american(visibleText(site.pageText('.', name, false)), `${name}, with color on`);
   // WR-83: the placeholders are SVG, so their words are text: what they show, and their text alternative.
   for (const name of site.galleryPictures('.')) american(visibleText(new TextDecoder().decode(await readFile(`web/${name}`))), name);
 });
@@ -93,7 +96,7 @@ test('WA-15: every page of the site, as it is served, and the words in the galle
 // ---- SA-14: NOTICE, the published SOURCE.txt files and the Licenses page.
 
 /** SR-02: the inputs the source release publishes, each SOURCE.txt from its File: line on (SR-03). */
-const PUBLISHED_INPUTS = ['P1', 'P4', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'];
+const PUBLISHED_INPUTS = ['P1', 'P4', 'P5', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'];
 
 test('SA-14 (SR-41, SR-44 to SR-46): WA-15\'s list over NOTICE, every published SOURCE.txt and the Licenses page as served finds nothing', async () => {
   american(new TextDecoder().decode(await readFile('NOTICE')), 'NOTICE');
@@ -105,8 +108,9 @@ test('SA-14 (SR-41, SR-44 to SR-46): WA-15\'s list over NOTICE, every published 
     assert.match(published, /^License: /m, `inputs/${id}/SOURCE.txt: its License line`);
   }
   american(licensesPageOwnText(), 'licenses.html');
-  // Each map's License line, as its SOURCE.txt gives it, is on the Licenses page (SR-44).
-  assert.equal(site.pageText('.', 'licenses.html').split('<p>License: ').length - 1, 10);
+  // Each map's License line, as its SOURCE.txt gives it, is on the Licenses page (SR-44), and the Mona Lisa pictures'
+  // (MP-07).
+  assert.equal(site.pageText('.', 'licenses.html').split('<p>License: ').length - 1, 11);
 });
 
 // ---- What the page's code and the core can show.
@@ -228,7 +232,7 @@ test('WA-15: the Node command\'s help and output, and every file it writes, in A
     run(plainEnv, 'strip', '--guide', '--out', OUT),
     run(plainEnv, 'cylinder', P1, '--pitch', '1', '--guide', '--out', OUT),
     run(plainEnv, 'nightlight', P1, '--pitch', '1', '--guide', '--out', OUT),
-    run(plainEnv, 'dome', P1, '--pitch', '1.5', '--kind', 'disc', '--guide', '--out', OUT),
+    run(plainEnv, 'dome', P1, '--pitch', '1.5', '--kind', 'disk', '--guide', '--out', OUT),
     run(colorEnv, 'color', P1, '--width', '30', '--pitch', '1', '--guide', '--out', OUT),
     run(colorEnv, 'color-strip', '--guide', '--out', OUT),
   ];

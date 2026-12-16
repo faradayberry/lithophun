@@ -81,8 +81,9 @@ export interface PreviewSubject {
 
 /**
  * RF-03: the photo's name for this rule: the same preset, or the same file,
- * by its name, size and time. A preset's map is a file made anew each time the
- * preset is chosen, so a preset is known by its name.
+ * by its name, size and time. A preset's picture is a file made anew each time
+ * it is loaded, so it is known by its own name; the Mona Lisa's two pictures
+ * are two photos (MP-06).
  */
 export function photoKey(file: { name: string; size: number; lastModified: number }, preset: string | null = null): string {
   return preset !== null ? `preset:${preset}` : `file:${file.name}|${file.size}|${file.lastModified}`;

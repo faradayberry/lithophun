@@ -55,7 +55,7 @@ function standInContext() {
     drawElements: (_m: number, count: number) => log.push(`draw ${count}`),
     shaderSource() {}, compileShader() {}, attachShader() {}, bindAttribLocation() {}, linkProgram() {}, bindBuffer() {}, bufferData() {}, bufferSubData() {},
     bindVertexArray() {}, enableVertexAttribArray() {}, vertexAttribPointer() {}, viewport() {}, clearColor() {}, clear() {}, enable() {}, disable() {}, useProgram() {},
-    uniform1i() {}, uniform2f() {}, uniform4f() {}, uniformMatrix4fv() {},
+    uniform1i() {}, uniform1f() {}, uniform2f() {}, uniform4f() {}, uniformMatrix4fv() {},
   };
   /** The buffers alive in the context. */
   const buffers = () => [...live].filter((o) => o.kind === 'buffer').length;

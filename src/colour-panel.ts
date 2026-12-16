@@ -15,7 +15,7 @@ import {
   checkTrio, DEFAULT_SLOTS, displayHex, slotProfile, whiteProfile,
   type ColourProfile, type SlotSpec, type TrioCheck, type WhiteSpec,
 } from './colour.js';
-import { checkStackSettings, layerLimits, makeStack, roundToLayers, separate, targetOf, type Stack } from './separation.js';
+import { checkStackSettings, layerLimits, lineRows, makeStack, rowOffset, separate, targetOf, wholeLayers, type LayerLimits, type Stack } from './separation.js';
 
 export interface ColourPanelSettings {
   /** PA-01: 10 to 1000 mm; 100 mm for this shape (CO-05). */
@@ -37,7 +37,7 @@ export interface ColourPanelSettings {
   pitch: number;
   /** CO-09: C-18's layer height, 0.08 mm for this shape; the first layer is also h. */
   layerHeight: number;
-  /** C-18, for C-31. */
+  /** C-18, for C-31 and for CO-34's lines. */
   lineWidth: number;
   /** CO-08: 0.16 to 2.0 mm. */
   tc: number;
@@ -81,6 +81,7 @@ export const COLOUR_PANEL_DEFAULTS: Readonly<ColourPanelSettings> = Object.freez
 export function colourPrintNote(h: number): string {
   return (
     `Print flat with the picture side on the bed. Use a layer height of ${+h.toFixed(3)} mm for every layer, the first included. ` +
+    'Turn on Detect thin wall in the slicer, so that the fine color lines print. ' +
     'Use 100% infill. Give each part the filament its name says. Light it from the white side.'
   );
 }
@@ -126,7 +127,7 @@ export interface CheckedColourPanel {
   profiles: [ColourProfile, ColourProfile, ColourProfile, ColourProfile];
   trio: TrioCheck;
   stack: Stack;
-  limits: { lo: Int32Array; hi: Int32Array };
+  limits: LayerLimits;
 }
 
 /** The panel's settings checks, CO-19 to CO-22 on the three filaments, and the stack. Throws a Refusal that names the rule. */
@@ -197,8 +198,13 @@ export interface ColourSamples {
   nU: number;
   nV: number;
   rect: ColourRect;
-  /** Whole layers of bodies 1 to 4, four per sample; samples row by row from the top (j = 0), i rising. */
+  /** Whole layers of bodies 1 to 4 (CO-34; CO-17 at the border), four per sample; samples row by row from the top (j = 0), i rising. */
   layers: Int32Array;
+  /**
+   * CO-35: the thicknesses in mm before CO-34, laid out as `layers`: CO-33's at a photo sample, and at a border sample
+   * CO-17's, whose layers are whole already. Null unless asked for.
+   */
+  thickness: Float64Array | null;
   inPhoto: Uint8Array;
   /** CO-23: photo samples, and how many lie within ΔE_OK 0.05 of their target with these filaments and with the built-ins. */
   photoSamples: number;
@@ -238,13 +244,15 @@ export function colourRect(s: ColourPanelSettings, aspect: number): ColourRect {
 }
 
 /**
- * CO-14, CO-17, CO-30 to CO-34 on an n_u × n_v grid: each photo sample is
- * separated and rounded to whole layers; a border sample (PA-11), or one
- * outside the photo rectangle (PA-13), has each colour body at h and the
- * white body at the border's thickness, rounded down to a whole layer but
- * not below the white body's lower limit.
+ * CO-14, CO-17, CO-30 to CO-34 on the n_u × n_v grid of the settings' pitch:
+ * each photo sample is separated, then takes the whole layers of its line of
+ * the print; a border sample (PA-11), or one outside the photo rectangle
+ * (PA-13), has each colour body at h and the white body at the border's
+ * thickness, rounded down to a whole layer but not below the white body's
+ * lower limit. `compare` scores the built-in filaments too (CO-23), and
+ * `unrounded` keeps the thicknesses before CO-34 (CO-35).
  */
-export function colourSamples(photo: Rgba8, checked: CheckedColourPanel, nU: number, nV: number, compare = true): ColourSamples {
+export function colourSamples(photo: Rgba8, checked: CheckedColourPanel, nU: number, nV: number, { compare = true, unrounded = false } = {}): ColourSamples {
   const s = checked.settings;
   const { width: W, height: H, borderWidth: wb } = s;
   const h = s.layerHeight;
@@ -259,12 +267,17 @@ export function colourSamples(photo: Rgba8, checked: CheckedColourPanel, nU: num
 
   const cols = nU + 1;
   const layers = new Int32Array(4 * cols * (nV + 1));
+  const thickness = unrounded ? new Float64Array(layers.length) : null;
   const inPhoto = new Uint8Array(cols * (nV + 1));
   const borderValue = s.borderStyle === 'thick' ? (s.borderThickness ?? s.tMax) : s.tMin;
-  const borderWhite = Math.max(checked.limits.lo[3], Math.floor(borderValue / h + 1e-9));
+  // CO-17: a border sample's four bodies, in whole layers and in mm.
+  const borderLayers = Int32Array.of(1, 1, 1, Math.max(checked.limits.lo[3], Math.floor(borderValue / h + 1e-9)));
+  const borderMm = Float64Array.from(borderLayers, (count) => count * h);
   const n = new Int32Array(4);
+  const rows = lineRows(s.lineWidth, s.pitch); // CO-34 (a)
   let photoSamples = 0, matched = 0, builtinMatched = 0;
   for (let j = 0; j <= nV; j++) {
+    const offset = rowOffset(j, rows); // CO-34 (b)
     const y = H - (j * H) / nV;
     const rowBorder = H - y < wb - eps || y < wb - eps; // PA-11
     const rowInRect = y >= y0 - eps && y <= y1 + eps; // PA-13, edges included
@@ -281,8 +294,9 @@ export function colourSamples(photo: Rgba8, checked: CheckedColourPanel, nU: num
         const B = adjust(resample(channels[2], cu, cv, fu, fv));
         const target = targetOf(checked.stack, R, G, B, s.saturation);
         const sep = separate(checked.stack, target);
-        roundToLayers(sep.t, h, checked.limits, n);
+        wholeLayers(sep.t, h, checked.limits, offset, n); // CO-34 (c), (d)
         layers.set(n, 4 * k);
+        thickness?.set(sep.t, 4 * k);
         inPhoto[k] = 1;
         photoSamples++;
         if (sep.dE <= 0.05) matched++;
@@ -290,14 +304,12 @@ export function colourSamples(photo: Rgba8, checked: CheckedColourPanel, nU: num
           if (separate(builtins, target).dE <= 0.05) builtinMatched++;
         } else if (sep.dE <= 0.05) builtinMatched++;
       } else {
-        layers[4 * k] = 1;
-        layers[4 * k + 1] = 1;
-        layers[4 * k + 2] = 1;
-        layers[4 * k + 3] = borderWhite;
+        layers.set(borderLayers, 4 * k);
+        thickness?.set(borderMm, 4 * k);
       }
     }
   }
-  return { nU, nV, rect, layers, inPhoto, photoSamples, matched, builtinMatched };
+  return { nU, nV, rect, layers, thickness, inPhoto, photoSamples, matched, builtinMatched };
 }
 
 /**
@@ -417,7 +429,7 @@ export interface ColourPanelModel {
   nU: number;
   nV: number;
   rect: ColourRect;
-  /** Whole layers of bodies 1 to 4, four per sample. */
+  /** Whole layers of bodies 1 to 4 (CO-34), four per sample. */
   layers: Int32Array;
   inPhoto: Uint8Array;
   /** CO-15: the interfaces z_1 to z_4 at each sample, in whole layers. */
@@ -455,7 +467,7 @@ export function interfacesOf(layers: Int32Array, samples: number): Int32Array[] 
   return z;
 }
 
-/** Builds the colour panel: checks, separation, rounding and the four bodies. */
+/** Builds the colour panel: checks, separation, whole layers and the four bodies. */
 export function buildColourPanel(photo: Rgba8, input: Partial<ColourPanelSettings> = {}): ColourPanelModel {
   const merged: ColourPanelSettings = { ...COLOUR_PANEL_DEFAULTS, ...input };
   const checked = checkColourPanel(merged, photo.width / photo.height);

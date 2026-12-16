@@ -3,8 +3,11 @@
 // Licenses page with the project's and the kernel's licence texts in it
 // (SR-42, WR-78), the About page with its two addresses (WR-73, WR-74), the
 // gallery page and the pictures it lists (WR-82, WR-83), the
-// dome's preset maps (DM-82, DM-89), and `_headers`, the headers
-// a static host such as Cloudflare Pages sends (SR-29). No file lies under a
+// presets' pictures (DM-82, DM-89, MP-06), the filament library (LB-31), and
+// `_headers`, the headers
+// a static host such as Cloudflare Pages sends (SR-29). Whether the pages
+// offer color follows the code's one switch (WR-85), and the note on sending
+// a profile to the library follows LIBRARY_SERVER (LB-01). No file lies under a
 // folder named node_modules, which some hosts' upload tools skip (SR-28). Used
 // by the build command (tools/build-site.mjs), the local server
 // (tools/serve.mjs) and the tests. Static files only: no server code.
@@ -114,8 +117,11 @@ export function headersFile(policy) {
 }
 /**
  * Files shipped as they are, by their path on the site, beside the pages, and
- * where each comes from here: the dome's preset maps, inputs P4 and D1 to D10,
- * each loaded only when its preset is first chosen (DM-82, DM-89).
+ * where each comes from here: the presets' pictures, each loaded only when it
+ * is first needed. They are the dome's maps, inputs P4 and D1 to D10 (DM-82,
+ * DM-89), and the Mona Lisa's two, input P5 (MP-06). The color panel's ships
+ * also while color is held back, so that a site with color on has the same
+ * files (WR-85).
  */
 export const ASSETS = Object.freeze({
   'moon.png': 'inputs/P4/moon.png',
@@ -129,6 +135,8 @@ export const ASSETS = Object.freeze({
   'callisto.png': 'inputs/D8/callisto.png',
   'enceladus.png': 'inputs/D9/enceladus.png',
   'pluto.png': 'inputs/D10/pluto.png',
+  'mona-lisa-nightlight.png': 'inputs/P5/mona-lisa-nightlight.png',
+  'mona-lisa-color.png': 'inputs/P5/mona-lisa-color.png',
 });
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -173,11 +181,88 @@ export function aboutHtml(root, addresses = ABOUT_ADDRESSES) {
   return template.replace('<!-- GITHUB -->', github).replace('<!-- COFFEE -->', coffee);
 }
 
-/** The text of a page as the site serves it. */
-export function pageText(root, name) {
+/**
+ * WR-85: whether color is held back: COLOR_HELD_BACK, set in src/held-back.ts and nowhere else. It is read from the
+ * built module, which the site ships and its pages' code reads too, so what the pages say follows what they do.
+ */
+export function colorHeldBack(root) {
+  const file = 'build/src/held-back.js';
+  const full = path.join(root, file);
+  if (!fs.existsSync(full)) throw new Error(`module ${file} is missing; build first`);
+  const value = /^export const COLOR_HELD_BACK = (true|false);$/m.exec(fs.readFileSync(full, 'utf8'))?.[1];
+  if (!value) throw new Error(`module ${file} does not set COLOR_HELD_BACK to true or false`);
+  return value === 'true';
+}
+
+/** WR-76: one of the two color choices as web/index.html has it, held back; and WR-86: as every other choice is, PS-04's form and attribute included. */
+const heldBackChoice = (name, label) => `<label class="soon"><input type="radio" name="${name}" value="colour" disabled aria-label="${label}, coming soon" form="choices" autocomplete="off"><span>${label}</span><span class="soon-label" aria-hidden="true">Coming soon</span></label>`;
+const offeredChoice = (name, label) => `<label><input type="radio" name="${name}" value="colour" form="choices" autocomplete="off"><span>${label}</span></label>`;
+
+/**
+ * WR-86: web/ holds the main page and the About page as they read while color is held back (WR-76). With color on,
+ * each text on the left here reads as the one on its right, and the rest of both pages stays as it is.
+ */
+const COLOR_ON = Object.freeze({
+  'index.html': [
+    ['One photo, single color. Settings', 'One photo. Settings'],
+    [`<!-- WR-76: held back for now: it cannot be chosen, and shows "Coming soon" over it. -->\n          ${heldBackChoice('shape', 'Color panel')}`, offeredChoice('shape', 'Color panel')],
+    [`<!-- WR-76: held back for now with the color panel: it cannot be chosen, and shows "Coming soon" over it. -->\n              ${heldBackChoice('cal-kind', 'Color strip')}`, offeredChoice('cal-kind', 'Color strip')],
+    ['<!-- WR-76: this hint speaks only of the color strip, so it stays hidden while the strip is held back. -->\n            <div id="cal-colour-hint" class="hint" hidden>', '<div id="cal-colour-hint" class="hint">'],
+  ],
+  'about.html': [
+    ['a nightlight shade and a dome light, and saves each', 'a nightlight shade, a dome light and a color panel printed in four filaments, and saves each'],
+    ['<p>A color panel, printed in four filaments, is coming soon.</p>\n', ''],
+  ],
+});
+
+/**
+ * LB-01, LB-69: web/index.html holds the note on sending a profile to the library as it reads where the page has no
+ * server part to send to, as in the source release. Where it has one, as on both sites, its last paragraph reads as
+ * on the right.
+ */
+const SERVER_ON = Object.freeze({
+  'index.html': [
+    [
+      'Submit to library, on the card of a profile you saved, builds the name from its six parts and puts the photo in the file you send. If the profile',
+      'Submit to library, on the card of a profile you saved, builds the name from its six parts and sends the profile with its photo to the library. It asks for no address or name. If the profile',
+    ],
+  ],
+});
+
+/**
+ * LB-02, LB-60, LB-69: where the page sends a submission file: LIBRARY_SERVER, set in src/library-server.ts and
+ * nowhere else, read from the built module, as the page's code reads it; null where there is no server part.
+ */
+export function libraryServer(root) {
+  const file = 'build/src/library-server.js';
+  const full = path.join(root, file);
+  if (!fs.existsSync(full)) throw new Error(`module ${file} is missing; build first`);
+  const value = /^export const LIBRARY_SERVER = (null|'[^'\\\n]*');$/m.exec(fs.readFileSync(full, 'utf8'))?.[1];
+  if (!value) throw new Error(`module ${file} does not set LIBRARY_SERVER to an address or null`);
+  return value === 'null' ? null : value.slice(1, -1);
+}
+
+/** A page with each text on the left of `texts` read as the one on its right. A page that has lost one of them stops the build, rather than keep it. */
+function withTexts(texts, name, page) {
+  for (const [before, after] of texts) {
+    const parts = page.split(before);
+    if (parts.length !== 2) throw new Error(`web/${name} does not hold this exactly once, for the text on its right to take its place: ${before}`);
+    page = parts.join(after);
+  }
+  return page;
+}
+
+/**
+ * The text of a page as the site serves it. `heldBack` is whether color is held back on it: the code's own switch
+ * (WR-85); `server` whether the page has the library's server part to send to: whether LIBRARY_SERVER gives an
+ * address (LB-02). Each holds unless a test asks for one reading or the other.
+ */
+export function pageText(root, name, heldBack = undefined, server = undefined) {
   if (name === 'licenses.html') return licencesHtml(root);
-  if (name === 'about.html') return aboutHtml(root);
-  return fs.readFileSync(path.join(root, 'web', name), 'utf8');
+  let page = name === 'about.html' ? aboutHtml(root) : fs.readFileSync(path.join(root, 'web', name), 'utf8');
+  if (Object.hasOwn(COLOR_ON, name) && !(heldBack ?? colorHeldBack(root))) page = withTexts(COLOR_ON[name], name, page);
+  if (Object.hasOwn(SERVER_ON, name) && (server ?? libraryServer(root) !== null)) page = withTexts(SERVER_ON[name], name, page);
+  return page;
 }
 
 /**
@@ -192,6 +277,64 @@ export function galleryPictures(root) {
     if (!/^gallery\/[\w-]+\.\w+$/.test(name)) throw new Error(`web/gallery.html shows ${name}, which is not a file in gallery/`);
   }
   return pictures;
+}
+
+/**
+ * LB-31: an entry's id, from its name in the library: in lower case, each run of characters other than a to z and 0
+ * to 9 made one hyphen, with no hyphen at either end, as in sunlu-pla-meta-white-bambu-x1c-202-0-4.
+ */
+export function libraryId(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** LB-31: the library's order, by name, ignoring case first, then as written; each compared by its UTF-16 code units, the same on every computer. */
+export function byName(a, b) {
+  const [la, lb] = [a.toLowerCase(), b.toLowerCase()];
+  return la < lb ? -1 : la > lb ? 1 : a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * LB-31: the library on the site, from `folder` (library/ in the repository): library/index.json, which reads
+ * `{"lithophunLibrary": 1, "entries": [...]}` with the content of each entry file, `<id>.json`, ordered by name,
+ * written as JSON.stringify(value, null, 2) writes it and a line break; and each entry's photo as library/<id>.jpg.
+ * Both sites carry the same library (WR-85). A folder that is not there holds no entry. Its README.md stays out of the
+ * site. Any other file there that is not an entry or the photo of one, or an entry that does not name its own id and
+ * photo, stops the build, rather than ship it.
+ */
+export function libraryFiles(folder) {
+  const files = new Map();
+  const names = fs.existsSync(folder) ? fs.readdirSync(folder).filter((name) => name !== 'README.md').sort() : [];
+  const entries = [];
+  for (const file of names) {
+    const m = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.(json|jpg)$/.exec(file);
+    if (!m) throw new Error(`library/${file} is not an entry's file, <id>.json, nor its photo, <id>.jpg`);
+    const [, id, kind] = m;
+    if (kind === 'jpg') {
+      if (!names.includes(`${id}.json`)) throw new Error(`library/${file} is the photo of no entry: there is no library/${id}.json`);
+      continue;
+    }
+    let entry;
+    try {
+      entry = JSON.parse(fs.readFileSync(path.join(folder, file), 'utf8'));
+    } catch (error) {
+      throw new Error(`library/${file} is not JSON: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const problem =
+      typeof entry !== 'object' || entry === null || Array.isArray(entry) || entry.lithophunProfile !== 1 ? 'is not a profile file'
+      : typeof entry.name !== 'string' || libraryId(entry.name) !== id ? `is named ${JSON.stringify(entry.name)}, whose id is not ${id}`
+      : entry.photo !== `${id}.jpg` ? `gives the photo ${JSON.stringify(entry.photo)}, not ${id}.jpg`
+      : !names.includes(`${id}.jpg`) ? `has no photo: there is no library/${id}.jpg`
+      : !Array.isArray(entry.points) || !Array.isArray(entry.corners) ? 'has no points or no corners'
+      : entry.library?.license !== 'CC0-1.0' ? 'is not given to the public domain: its "library" has no "license": "CC0-1.0"'
+      : !/^\d{4}-\d{2}-\d{2}$/.test(String(entry.library?.added)) ? 'has no date of approval in its "library"\'s "added"'
+      : null;
+    if (problem) throw new Error(`library/${file} ${problem}`);
+    entries.push(entry);
+    files.set(`library/${id}.jpg`, fs.readFileSync(path.join(folder, `${id}.jpg`)));
+  }
+  entries.sort((a, b) => byName(a.name, b.name));
+  files.set('library/index.json', Buffer.from(`${JSON.stringify({ lithophunLibrary: 1, entries }, null, 2)}\n`, 'utf8'));
+  return files;
 }
 
 /** Every module the entry modules reach through static imports and re-exports, as paths relative to root, sorted. */
@@ -216,7 +359,8 @@ export const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).diges
 
 /**
  * Writes the site to `out` (emptied first): the pages, the assets and
- * `_headers` at the top, the gallery's pictures in gallery/, the reachable
+ * `_headers` at the top, the gallery's pictures in gallery/, the filament
+ * library in library/ (LB-31), the reachable
  * modules at their own paths, the kernel in kernel/, and files.sha256 listing
  * every file. Returns the list. Two runs from the same build give the same
  * files (WR-71).
@@ -229,6 +373,7 @@ export function assembleSite(root, out) {
   for (const [name, source] of Object.entries(ASSETS)) files.set(name, fs.readFileSync(path.join(root, source)));
   for (const file of reachableModules(root)) files.set(file, fs.readFileSync(path.join(root, file)));
   for (const [name, source] of Object.entries(KERNEL_FILES)) files.set(name, fs.readFileSync(path.join(root, source)));
+  for (const [name, bytes] of libraryFiles(path.join(root, 'library'))) files.set(name, bytes); // LB-31
   files.set('_headers', Buffer.from(headersFile(pagePolicy(pageText(root, 'index.html'))), 'utf8'));
   const names = [...files.keys()].sort();
   for (const name of names) {

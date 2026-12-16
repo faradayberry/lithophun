@@ -186,7 +186,7 @@ test('PE-04: Print pitch turned on stays on after a reload; a first visit, or bl
   assert.equal(loadPrintPitch(blocked), false);
   // PP-01: the pill starts off on the page, and is set from the store before the first preview.
   return text('web/index.html').then((html) => {
-    assert.ok(html.includes('<button id="pv-print-pitch" type="button" class="pill" aria-pressed="false">Print pitch</button>'));
+    assert.ok(html.includes('<button id="pv-print-pitch" type="button" class="pill" aria-pressed="false" autocomplete="off">Print pitch</button>'));
   });
 });
 
