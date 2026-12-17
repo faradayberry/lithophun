@@ -130,7 +130,8 @@ test('LT-03: a project saved before this change, whose job holds a lamp colour, 
   // The rest of the job is as it was saved.
   assert.deepEqual(project.lighting, { lampInPlace: true, lampZ: null, socketShade: 30, backlight: true, level: 6, lampTemperature: 6500, filamentColour: '#f4f0e8' });
   assert.equal(project.shape, 'cylinder');
-  for (const f of SHAPE_FIELDS.cylinder) assert.deepEqual(project.settings[f.key], (CYLINDER_DEFAULTS as unknown as Record<string, unknown>)[f.key], f.key);
+  const savedThen: Record<string, unknown> = { ...CYLINDER_DEFAULTS, height: 100, hubHole: 30, fitterThickness: 3 }; // the defaults before ND-02
+  for (const f of SHAPE_FIELDS.cylinder) assert.deepEqual(project.settings[f.key], savedThen[f.key], f.key);
   assert.deepEqual([project.photo.file, project.photo.width, project.photo.height], ['lamp-colour.png', 24, 16]);
   // Saved again, it holds the temperature in kelvin and no colour, and opens with no note, the lamp then staying as set.
   const again = await projectBytes(project);

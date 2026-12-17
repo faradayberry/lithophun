@@ -1,0 +1,28 @@
+File: great-wave-cylinder.png
+  Bytes: 2,839,892
+  SHA-256: 6bb6851b2ed731370c528e41ad248567ab16d400c9d30be8e020217395590705
+  Format: PNG, 2600 x 1606, 8-bit grayscale, no color chunks or other metadata
+Made from: The_Great_Wave_off_Kanagawa.jpg
+  Bytes: 2,684,586
+  SHA-256: 44a8486abdf0330a3fe6b586e407506e738fe075fe0b5dfc43961e358fda7206
+  Format: JPEG, 4335 x 2990, 8-bit RGB, no color profile
+Source page: https://commons.wikimedia.org/wiki/File:The_Great_Wave_off_Kanagawa.jpg
+  File URL: https://upload.wikimedia.org/wikipedia/commons/0/0a/The_Great_Wave_off_Kanagawa.jpg
+  What it is: a photographic reproduction of the color woodblock print "Kanagawa oki nami ura" (The Great Wave off
+  Kanagawa), from Thirty-six Views of Mount Fuji, after Katsushika Hokusai (1760-1849). The page calls it a modern recut
+  copy of about 1930 by unknown Japanese copyists; Hokusai's original was made between 1829 and 1832. The whole print,
+  edge to edge, in color.
+License: public domain. The page marks it with the Creative Commons Public Domain Mark 1.0 (PD-Art, PD-old-100-expired):
+  a faithful photographic reproduction of a two-dimensional public domain work, published before 1 January 1931.
+
+How the picture was made, with Pillow 12.2.0 and NumPy 2.5.0:
+  - cropped to rows 230 to 2908 of 2990, at full width: 4335 x 2678, or 1.619 to 1. That trims sky above the wave's crest
+    and water below the boats; the title cartouche, the signature, the crest, Mount Fuji and the three boats stay whole;
+  - turned to the tone that Lithophun itself sees in a photo (sRGB luminance, encoded), less 0.35 times each pixel's warmth
+    (red less blue, where that is positive). So the beige sky, the paler clouds and the yellow boats stand apart from the
+    white foam, while the blues keep their dark tones;
+  - its tones stretched so that the darkest 0.5% are black and the lightest 0.5% white;
+  - resized to 2600 x 1606 with Lanczos.
+Settings: the cylinder's defaults, except Fit diameter to photos on and Repeat 2, at the cylinder's default height of
+  120 mm. With the cylinder's defaults of 16 December 2026 (height 120 mm, hub hole 42 mm, fitter thickness 5 mm), the
+  picture then goes exactly twice round a cylinder 116.705 mm across, 122.71 mm outside.

@@ -1,7 +1,9 @@
-// What the page keeps in the browser's local storage: the Tone section's
-// values and chosen profile (FC-03) and the saved profiles (FC-41), whose
-// list every open page shares (src/saved-profiles.ts). Kept free of the page
-// so the tests can run it against a stand-in for local storage.
+// What the page keeps in the browser's local storage: the chosen profile
+// (FC-03) and the saved profiles (FC-41), whose list every open page shares
+// (src/saved-profiles.ts). Kept free of the page so the tests can run it
+// against a stand-in for local storage. TP-01 (preset tone addendum v1.0): the
+// Tone section's values are no longer kept between visits; those that an
+// earlier version kept are removed when the page opens, unread.
 
 import { fourPoints, JPEG_ADDRESS } from './library.js';
 import type { ToneCurve } from './photo.js';
@@ -26,7 +28,7 @@ export interface ToneFields {
   profile: string | null;
 }
 
-/** FC-03's Reset tone: slice 1's defaults (C-04 to C-09) and the generic white profile (C-10). */
+/** FC-03's Reset tone: slice 1's defaults (C-04 to C-09) and the generic white profile (C-10). TP-01: every visit opens with them, but for the profile in use. */
 export const TONE_FIELD_DEFAULTS: Readonly<ToneFields> = Object.freeze({
   tMin: '0.8',
   tMax: '3',
@@ -38,6 +40,7 @@ export const TONE_FIELD_DEFAULTS: Readonly<ToneFields> = Object.freeze({
   profile: null,
 });
 
+/** FC-03, TP-01: the key under which the browser keeps the profile in use, as `{"profile": name}`; an earlier version kept the Tone section's values there too. */
 export const TONE_KEY = 'lithophun.tone.v1';
 export const PROFILES_KEY = 'lithophun.profiles.v1';
 
@@ -81,22 +84,35 @@ export function valueOrNone(store: KeyValueStore | null, key: string): unknown {
   }
 }
 
-/** FC-03: the stored Tone values, each falling back to its default when missing or not valid. */
-export function loadTone(store: KeyValueStore | null): ToneFields {
-  const fields: ToneFields = { ...TONE_FIELD_DEFAULTS };
-  const saved = valueOrNone(store, TONE_KEY) as Partial<Record<keyof ToneFields, unknown>> | null | undefined;
-  if (!saved || typeof saved !== 'object') return fields;
-  for (const key of ['tMin', 'tMax', 'brightness', 'contrast', 'gamma'] as const) {
-    if (typeof saved[key] === 'string') fields[key] = saved[key] as string;
-  }
-  if (saved.polarity === 'positive' || saved.polarity === 'negative') fields.polarity = saved.polarity;
-  if (saved.curve === 'linear' || saved.curve === 'transmission' || saved.curve === 'perceptual') fields.curve = saved.curve;
-  if (typeof saved.profile === 'string') fields.profile = saved.profile;
-  return fields;
+/**
+ * FC-03, SF-20: the profile in use as the browser keeps it: a saved profile's name, or null for the generic white,
+ * also when nothing is kept or the storage cannot be read. TP-01: nothing else under the key is read.
+ */
+export function loadProfileInUse(store: KeyValueStore | null): string | null {
+  const saved = valueOrNone(store, TONE_KEY) as { profile?: unknown } | null | undefined;
+  return saved && typeof saved === 'object' && typeof saved.profile === 'string' ? saved.profile : null;
 }
 
-export function saveTone(store: KeyValueStore | null, fields: ToneFields): void {
-  writeValue(store, TONE_KEY, fields);
+/** FC-03, TP-01: keeps the profile in use, and nothing else, under its key. */
+export function saveProfileInUse(store: KeyValueStore | null, profile: string | null): void {
+  writeValue(store, TONE_KEY, { profile });
+}
+
+/**
+ * TP-01, as the page opens: whatever else an earlier version kept under the key, the Tone section's values among it,
+ * is removed unread, and only the profile in use stays. True when something was removed; false when the key held only
+ * that, held nothing, or the storage cannot be read or written.
+ */
+export function forgetToneValues(store: KeyValueStore | null): boolean {
+  let text: string | null;
+  try {
+    text = store === null ? null : store.getItem(TONE_KEY);
+  } catch {
+    return false;
+  }
+  if (text === null) return false;
+  const kept = { profile: loadProfileInUse(store) };
+  return text !== JSON.stringify(kept) && writeValue(store, TONE_KEY, kept);
 }
 
 /** FC-41: the saved profiles, in the order saved. */

@@ -22,7 +22,7 @@ import {
   type ProfileSpec,
   type StoredProfileSpec,
 } from '../src/profile.js';
-import { addProfile, defaultProfileName, loadProfiles, loadTone, saveProfiles, saveTone, TONE_FIELD_DEFAULTS, uniqueName, type KeyValueStore } from '../src/tone-store.js';
+import { addProfile, defaultProfileName, forgetToneValues, loadProfileInUse, loadProfiles, saveProfileInUse, saveProfiles, TONE_FIELD_DEFAULTS, uniqueName, type KeyValueStore } from '../src/tone-store.js';
 import { dec, enc, toneMapper } from '../src/photo.js';
 import { Refusal } from '../src/refusal.js';
 import { buildCylinder, cylinderSamples, jobName } from '../src/cylinder.js';
@@ -526,28 +526,31 @@ class MemoryStore implements KeyValueStore {
   }
 }
 
-test('FA-02: the tone values and the chosen profile come back after a reload, and Reset tone gives the defaults and generic white', () => {
+test('FA-02, as TP-01 leaves it: after a reload the chosen profile comes back and the tone values are the defaults, and Reset tone gives the defaults and generic white', () => {
   const store = new MemoryStore();
-  assert.deepEqual(loadTone(store), TONE_FIELD_DEFAULTS, 'a first visit shows the defaults');
+  assert.equal(loadProfileInUse(store), null, 'a first visit uses the generic white');
   const mine: StoredProfileSpec = { kind: 'stored', name: 'Mine', measured: '2026-12-05', points: [[0.4, 0.8], [2.4, 0.4], [4.8, 0.15]] };
   saveProfiles(store, addProfile([], mine).list);
-  const changed = { tMin: '1.2', tMax: '4.5', brightness: '0.2', contrast: '-0.3', gamma: '1.6', polarity: 'negative' as const, curve: 'perceptual' as const, profile: 'Mine' };
-  saveTone(store, changed);
-  // The reload.
-  assert.deepEqual(loadTone(store), changed);
+  // The tone values changed and Mine chosen: the page keeps the profile, and only that (TP-01).
+  saveProfileInUse(store, 'Mine');
+  assert.equal(store.getItem('lithophun.tone.v1'), '{"profile":"Mine"}');
+  // The reload: the profile and the saved profiles are there; the tone values are the defaults.
+  assert.equal(forgetToneValues(store), false, 'nothing to remove');
+  assert.equal(loadProfileInUse(store), 'Mine');
   assert.deepEqual(loadProfiles(store), [mine]);
   // Reset tone.
-  saveTone(store, { ...TONE_FIELD_DEFAULTS });
-  assert.deepEqual(loadTone(store), { tMin: '0.8', tMax: '3', brightness: '0', contrast: '0', gamma: '1', polarity: 'positive', curve: 'linear', profile: null });
+  assert.deepEqual(TONE_FIELD_DEFAULTS, { tMin: '0.8', tMax: '3', brightness: '0', contrast: '0', gamma: '1', polarity: 'positive', curve: 'linear', profile: null });
+  saveProfileInUse(store, TONE_FIELD_DEFAULTS.profile);
+  assert.equal(loadProfileInUse(store), null);
   assert.deepEqual(loadProfiles(store), [mine], 'Reset tone keeps the saved profiles');
   // Storage that fails or holds nonsense still gives a working page.
   const broken: KeyValueStore = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
-  assert.deepEqual(loadTone(broken), TONE_FIELD_DEFAULTS);
-  saveTone(broken, changed);
+  assert.equal(loadProfileInUse(broken), null);
+  saveProfileInUse(broken, 'Mine');
   const junk = new MemoryStore();
   junk.setItem('lithophun.tone.v1', '{"curve": "wavy", "tMin": 7, "polarity": "negative"}');
   junk.setItem('lithophun.profiles.v1', '[{"name": "Rising", "points": [[0.4, 0.5], [0.8, 0.6]]}, 3, null]');
-  assert.deepEqual(loadTone(junk), { ...TONE_FIELD_DEFAULTS, polarity: 'negative' });
+  assert.equal(loadProfileInUse(junk), null);
   assert.deepEqual(loadProfiles(junk), []);
   // FC-41: a name already in use gets a number added.
   assert.equal(uniqueName('Mine', ['Mine']), 'Mine (2)');

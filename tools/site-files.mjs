@@ -119,9 +119,10 @@ export function headersFile(policy) {
  * Files shipped as they are, by their path on the site, beside the pages, and
  * where each comes from here: the presets' pictures, each loaded only when it
  * is first needed. They are the dome's maps, inputs P4 and D1 to D10 (DM-82,
- * DM-89), and the Mona Lisa's two, input P5 (MP-06). The color panel's ships
- * also while color is held back, so that a site with color on has the same
- * files (WR-85).
+ * DM-89), the Mona Lisa's two, input P5 (MP-06), and the Great Wave, input P6
+ * (GW-05). The color panel's ships also while color is held back, so that a
+ * site with color on has the same files (WR-85). Auto tone's face finder loads
+ * its cascade, input F1, the same way (AT-31).
  */
 export const ASSETS = Object.freeze({
   'moon.png': 'inputs/P4/moon.png',
@@ -137,26 +138,31 @@ export const ASSETS = Object.freeze({
   'pluto.png': 'inputs/D10/pluto.png',
   'mona-lisa-nightlight.png': 'inputs/P5/mona-lisa-nightlight.png',
   'mona-lisa-color.png': 'inputs/P5/mona-lisa-color.png',
+  'great-wave-cylinder.png': 'inputs/P6/great-wave-cylinder.png',
+  'facefinder.bin': 'inputs/F1/facefinder',
 });
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
  * WR-72, SR-42: the Licenses page, with the project's LICENSE file, the
- * kernel's own LICENSE file and the kernel's version filled in.
+ * kernel's own LICENSE file and the kernel's version filled in; AT-38: and the
+ * face finder's license as inputs/F1/LICENSE gives it.
  */
 export function licencesHtml(root) {
   const template = fs.readFileSync(path.join(root, 'web/licenses.html'), 'utf8');
   const project = fs.readFileSync(path.join(root, 'LICENSE'), 'utf8');
   const licence = fs.readFileSync(path.join(root, 'node_modules/manifold-3d/LICENSE'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'node_modules/manifold-3d/package.json'), 'utf8'));
-  for (const mark of ['<!-- PROJECT-LICENCE -->', '<!-- KERNEL-LICENCE -->', ...Object.keys(KERNEL_NOTICES)]) {
+  const faceFinder = fs.readFileSync(path.join(root, 'inputs/F1/LICENSE'), 'utf8');
+  for (const mark of ['<!-- PROJECT-LICENCE -->', '<!-- KERNEL-LICENCE -->', '<!-- FACE-FINDER-LICENCE -->', ...Object.keys(KERNEL_NOTICES)]) {
     if (!template.includes(mark)) throw new Error(`web/licenses.html has no ${mark} mark`);
   }
   let page = template
     .replace('<!-- PROJECT-LICENCE -->', escapeHtml(project))
     .replace('<!-- KERNEL-LICENCE -->', escapeHtml(licence))
-    .replaceAll('<!-- KERNEL-VERSION -->', escapeHtml(String(pkg.version)));
+    .replaceAll('<!-- KERNEL-VERSION -->', escapeHtml(String(pkg.version)))
+    .replace('<!-- FACE-FINDER-LICENCE -->', () => escapeHtml(faceFinder));
   for (const [mark, file] of Object.entries(KERNEL_NOTICES)) page = page.replace(mark, () => escapeHtml(fs.readFileSync(path.join(root, file), 'utf8')));
   return page;
 }

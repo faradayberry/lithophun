@@ -96,6 +96,9 @@ export function lightRatio(profile: FilamentProfile, tMin: number, tMax: number)
   return profile.T(tMin) / profile.T(tMax);
 }
 
+/** A saved profile as the Filament tab's drop-down names it: its name, and its date if it was measured. */
+export const profileLabel = (p: { name: string; measured?: string }): string => (p.measured ? `${p.name} (measured ${p.measured})` : p.name);
+
 /** FC-04: the ratio as the page shows it, to one decimal place: "2.3 to 1". */
 export function lightRatioText(ratio: number): string {
   return Number.isFinite(ratio) && ratio > 0 ? `${ratio.toFixed(1)} to 1` : '—';

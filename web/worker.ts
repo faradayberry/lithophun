@@ -3,11 +3,13 @@
 // worker, so the file written is the exact mesh that was validated (EX-02).
 // The page runs two of these: one builds, checks and exports; the other only
 // builds previews (PV-07, UI-30), so a long build never holds up the preview.
-// The device check page (WR-40) runs a third, for its own jobs. Each call
+// The device check page (WR-40) runs a third, for its own jobs, and the page
+// starts one for each search of Auto tone, which it ends once the search is
+// over or stops (AT-02). Each call
 // into the parts kernel is reported to the page, which ends the worker if the
 // call runs past BJ-08's time limit.
 
-import { buildCylinder, cylinderPitchUnder, CYLINDER_DEFAULTS, jobName, Refusal, type CylinderModel, type PhotoFit } from '../src/cylinder.js';
+import { buildCylinder, cylinderPitchUnder, CYLINDER_DEFAULTS, jobName, Refusal, toneOf, type CylinderModel, type PhotoFit } from '../src/cylinder.js';
 import { buildNightlight, NIGHTLIGHT_DEFAULTS, panelPitchUnder, type ClipType, type NightlightModel } from '../src/nightlight.js';
 import { buildDome, DOME_DEFAULTS, domePitchUnder, type DomeModel } from '../src/dome.js';
 import { previewAttempt, previewDivisions, previewPlan, PRINT_DIVISIONS, type PreviewFailure } from '../src/print-pitch.js';
@@ -29,6 +31,9 @@ import { colourFacts, colourPanelSize, cylinderFacts, cylinderSize, domeFacts, d
 import { checkPhoto, type CheckShape } from '../src/device-check.js';
 import { watchKernelCalls } from '../src/kernel.js';
 import { JoinFailed } from '../src/bandjoin.js';
+import { autoTone, type AutoToneResult, type ToneSearch } from '../src/auto-tone.js';
+import { readCascade, type Cascade } from '../src/face-finder.js';
+import { photoTone, type PhotoToneResult } from '../src/photo-tone.js';
 
 interface WorkerScope {
   postMessage(message: unknown, transfer?: Transferable[]): void;
@@ -175,7 +180,12 @@ export type ToWorker =
   | { kind: 'export'; id: number; format: ExportFormat; handle: FileSystemFileHandle | null; testHook?: TestHook }
   | { kind: 'relay-ack' }
   /** WR-40: one device check job. */
-  | { kind: 'check'; id: number; shape: CheckShape; pitch: number };
+  | { kind: 'check'; id: number; shape: CheckShape; pitch: number }
+  /**
+   * AT-02: Auto tone's search, of the photo sent before it, with the tone settings in force; with Favor faces on, the
+   * face finder's cascade (AT-31), or null if it could not be loaded; and which search, as AP-01 gives it.
+   */
+  | { kind: 'auto-tone'; id: number; tone: ToneParams; finder: ArrayBuffer | null; search: ToneSearch };
 
 export interface BuildSummary {
   id: number;
@@ -233,6 +243,8 @@ export type FromWorker =
   | { kind: 'relay-close' }
   | { kind: 'relay-abort' }
   | ({ kind: 'check-result' } & CheckResult)
+  /** AT-03: what Auto tone's search found; null if it could not run. */
+  | { kind: 'auto-tone-result'; id: number; result: AutoToneResult | PhotoToneResult | null }
   /** BJ-08: a call into the parts kernel starts; the page stops the worker if it has not ended within `limitMs`. */
   | { kind: 'kernel-start'; limitMs: number }
   | { kind: 'kernel-end' };
@@ -603,6 +615,30 @@ async function checkJob(id: number, shape: CheckShape, pitch: number): Promise<v
 }
 
 /**
+ * Auto tone's search of the photo, with the tone settings in force; null if it cannot run. AP-01: for a planet map,
+ * version 1.3's (AT-10 to AT-19, AT-36); for photos and art, AP-02 to AP-08's.
+ */
+function toneSearch(photo: Photo | null, tone: ToneParams, finder: ArrayBuffer | null, search: ToneSearch): AutoToneResult | PhotoToneResult | null {
+  if (!photo) return null;
+  try {
+    const cascade = cascadeOf(finder);
+    return search === 'maps' ? autoTone([photo.image], toneOf(tone), cascade) : photoTone([photo.image], toneOf(tone), cascade);
+  } catch {
+    return null;
+  }
+}
+
+/** AT-31, AT-32: the cascade sent, or null with none or with bytes that are not one: the search then runs as if Favor faces were off. */
+function cascadeOf(bytes: ArrayBuffer | null): Cascade | null {
+  if (!bytes) return null;
+  try {
+    return readCascade(new Uint8Array(bytes));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The photo sent last, once it is read; null with none, or with one that cannot
  * be read. Two can be read at once, and a small one can be ready before a large
  * one sent first. So each job is of the photo that was sent before it, and the
@@ -647,5 +683,8 @@ scope.onmessage = (event: MessageEvent) => {
       return;
     case 'check':
       void checkJob(message.id, message.shape, message.pitch);
+      return;
+    case 'auto-tone':
+      void photoRead.then((photo) => post({ kind: 'auto-tone-result', id: message.id, result: toneSearch(photo, message.tone, message.finder, message.search) }));
   }
 };

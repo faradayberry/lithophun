@@ -29,7 +29,6 @@ import { BUILTIN_HEX, colourProfileFileText, normalHex, parseColourProfileFile, 
 import type { ToneCurve } from './photo.js';
 import { lampDefault } from './preview-light.js';
 import { DOME_DEFAULTS, placementFromVersion16, pointedPoleRefused, type DomeSettings, type PhotoKind, type Version16MapOrientation } from './dome.js';
-import { NIGHTLIGHT_DEFAULTS } from './nightlight.js';
 
 /** DM-98: the job file's version inside a project file, as saving writes it. */
 export const PROJECT_VERSION = 3;
@@ -153,8 +152,9 @@ export const SHAPE_FIELDS: Readonly<Record<ProjectShape, readonly Field[]>> = {
     num('width', 'width', 'nl-width'),
     num('height', 'height', 'nl-height'),
     flag('lock', 'lock', 'nl-lock'),
-    // NL-45: a file written before the corners were round opens with the default.
-    num('corner_radius', 'cornerRadius', 'nl-corner', NIGHTLIGHT_DEFAULTS.cornerRadius),
+    // NL-45: a file written before the corners were round opens with the default of then, 6 mm; ND-04: it still opens
+    // as it did, whatever the default is now.
+    num('corner_radius', 'cornerRadius', 'nl-corner', 6),
     choice('clip', 'clip', 'nl-clip', ['c', 'ring']),
     num('opening_angle', 'openingAngle', 'nl-opening'),
     num('clip_wall', 'clipWall', 'nl-wall'),

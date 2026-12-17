@@ -34,7 +34,8 @@ const own = (id: string, label: string, parts: readonly string[]): PanelTab => t
 const START = ['project-section', 'shape-section', 'photo-section'];
 const TONE = [
   tab('tone', 'Tone', ['part-tone-intro', 'part-tone-thickness', 'tone-curve-field', 'part-tone-reset']),
-  tab('tone-adjust', 'Adjust', ['polarity-field', 'part-tone-adjust']),
+  // AT-01: Auto tone starts the Adjust tab. The page hides it for the color panel, as it does polarity (CO-12).
+  tab('tone-adjust', 'Adjust', ['part-tone-auto', 'polarity-field', 'part-tone-adjust']),
 ];
 const FILAMENT = tab('filament', 'Filament', ['calibration']);
 const OWN: Record<ShapeName, readonly PanelTab[]> = {
@@ -70,9 +71,9 @@ const OWN: Record<ShapeName, readonly PanelTab[]> = {
   ],
 };
 // A Preset choice loads the photo, so it sits with Photo: the dome's (DM-80), the nightlight shade's and the color
-// panel's (MP-01). The cylinder has none.
+// panel's (MP-01), and the cylinder's (GW-01).
 const START_PARTS: Record<ShapeName, readonly string[]> = {
-  cylinder: START,
+  cylinder: [...START, 'cy-preset-field'],
   nightlight: [...START, 'nl-preset-field'],
   dome: [...START, 'dm-preset-field'],
   colour: [...START, 'cp-preset-field'],

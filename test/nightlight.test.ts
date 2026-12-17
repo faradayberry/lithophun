@@ -85,7 +85,7 @@ test('NA-01: grey photo at all defaults is valid, and its size is that of NL-29'
   const validation = fullCheck(m);
   assert.ok(validation.pass, String(validation.failed));
   const { outerRadius: ro } = derive(m.settings);
-  const depth = 3.0 + 22 + ro * Math.cos((65 * Math.PI) / 180); // D + s_c + r_o · cos 65°
+  const depth = 3.0 + 20 + ro * Math.cos((60 * Math.PI) / 180); // D + s_c + r_o · cos 60°, at ND-01's standoff and opening angle
   const expected = [60, depth, 80];
   for (let a = 0; a < 3; a++) {
     assert.ok(Math.abs(m.size[a] - expected[a]) <= 0.01, `axis ${a}: ${m.size[a]} vs ${expected[a]}`);
@@ -111,8 +111,8 @@ test('NA-02: clip corners at r_i and r_o, end faces at θ_o/2 and 360° − θ_o
     }
   }
   assert.ok(checked >= 4 * 30, `${checked} corners checked`);
-  // End faces: the end corners lie at ψ = 65° and 295°, within 0.01°.
-  for (const a of [65, 295]) {
+  // End faces: the end corners lie at ψ = 60° and 300°, within 0.01°, at ND-01's opening angle of 120°.
+  for (const a of [60, 300]) {
     for (const r of [ri, ro]) {
       const [x, y] = clipPoint(cx, cy, r, a);
       let found = false;
@@ -181,7 +181,7 @@ test('NA-05: NL-28 refusals, flat orientation and a corner radius outside 0 to 1
   await mkdir(out, { recursive: true });
   // Without the rules' IDs, as the Node command says them (page text v1.0, RC-05).
   const cases: [string[], RegExp][] = [
-    [['--standoff', '14'], /Refused\. Standoff 14 mm is under 14\.9 mm/],
+    [['--standoff', '14'], /Refused\. Standoff 14 mm is under 15\.4 mm/],
     [['--orientation', 'flat'], /Refused\. Print orientation Flat is refused/],
     [['--corner-radius', '-0.1'], /Refused\. Corner radius -0\.1 is outside 0 to 12/],
     [['--corner-radius', '12.1'], /Refused\. Corner radius 12\.1 is outside 0 to 12/],

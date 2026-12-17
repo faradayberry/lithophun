@@ -58,11 +58,12 @@ async function bytesOf(mesh: Mesh, thickness: Float64Array | undefined, tMin: nu
 export async function otherShapeExports(): Promise<Record<string, string>> {
   const files: Record<string, Uint8Array> = {};
   const add = (more: Record<string, Uint8Array>) => Object.assign(files, more);
-  const cyl = await buildCylinder(colourPhoto(96, 64), { pitch: 0.5 }, 'whole');
+  // ND-01, ND-02: at the measurements of the commit that made these files.
+  const cyl = await buildCylinder(colourPhoto(96, 64), { pitch: 0.5, height: 100, hubHole: 30, fitterThickness: 3 }, 'whole');
   add(await bytesOf(cyl.mesh, cyl.thickness, cyl.settings.tMin, 'ct12-cylinder'));
-  const cylPerceptual = await buildCylinder(colourPhoto(80, 60), { pitch: 0.6, fitter: false, curve: 'perceptual', profile: MEASURED });
+  const cylPerceptual = await buildCylinder(colourPhoto(80, 60), { pitch: 0.6, height: 100, fitter: false, curve: 'perceptual', profile: MEASURED });
   add(await bytesOf(cylPerceptual.mesh, cylPerceptual.thickness, cylPerceptual.settings.tMin, 'ct12-cylinder-perceptual'));
-  const night = await buildNightlight(colourPhoto(64, 96), { curve: 'transmission' }, 'whole');
+  const night = await buildNightlight(colourPhoto(64, 96), { curve: 'transmission', openingAngle: 130, clipHeight: 1.5, clipWall: 2, standoff: 22, cornerRadius: 6 }, 'whole');
   add(await bytesOf(night.mesh, night.thickness, night.settings.tMin, 'ct12-nightlight'));
   const dome = buildDome(colourPhoto(80, 80), { pitch: 0.8 });
   add(await bytesOf(dome.mesh, dome.thickness, dome.settings.tMin, 'ct12-dome'));

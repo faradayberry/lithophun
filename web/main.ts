@@ -21,8 +21,12 @@ import { DEVICE_LIMITS, deviceClass, deviceLine, PitchRefusal, tooLongMessage } 
 import { checkLine } from '../src/validate.js';
 import { download, hasSavePicker, MIME, pickFile, saveText } from './save.js';
 import type { ToneCurve } from '../src/photo.js';
-import { lightRatio, lightRatioText, profileFrom } from '../src/profile.js';
-import { loadTone, saveTone, TONE_FIELD_DEFAULTS, type KeyValueStore, type ToneFields } from '../src/tone-store.js';
+import { lightRatio, lightRatioText, profileFrom, profileLabel } from '../src/profile.js';
+import { forgetToneValues, saveProfileInUse, TONE_FIELD_DEFAULTS, type KeyValueStore, type ToneFields } from '../src/tone-store.js';
+import { toneBack, toneFilament, toneForFilament, toneOnArrival, type PresetTone, type PresetToneKept } from '../src/preset-tone.js';
+import { curveFollows, defaultCurve } from '../src/default-curve.js';
+import { AutoToneState, FACE_FINDER_FILE, loadFavorFaces, saveFavorFaces, toneSearchFor, type AutoToneResult, type ToneTexts } from '../src/auto-tone.js';
+import type { PhotoToneResult } from '../src/photo-tone.js';
 import { SavedFilaments } from '../src/saved-profiles.js';
 import { calibrationSaid, saveMeasured } from '../src/saved-section.js';
 import { loadFolded, saveFolded, type FoldedPanels } from '../src/layout-store.js';
@@ -34,7 +38,7 @@ import { LatestOnly } from '../src/latest.js';
 import { photoType, PROJECT_EXTENSION, projectBytes, projectJobName, readProject, SHAPE_FIELDS, type Project, type ProjectShape } from '../src/project.js';
 import { bodyPreset, resetPositionName, startPlacement } from '../src/dome-preset.js';
 import {
-  choosePreset, clearsPhoto, loadingText, mapSettingsBack, NO_PRESET, notLoadedText, photoStays, pictureArrived, presetForShape, replacesPicture, saturationBack, settingsOnArrival,
+  choosePreset, clearsPhoto, keptSettings, loadingText, mapSettingsBack, NO_PRESET, notLoadedText, photoStays, pictureArrived, presetForShape, replacesPicture, saturationBack, settingsBack, settingsOnArrival,
   shownPreset, type MapSettings, type PresetPicture, type PresetState,
 } from '../src/picture-presets.js';
 import { addPhotoTo, initCalibration } from './calibration.js';
@@ -108,6 +112,12 @@ let outcome: CheckOutcome['state'] = 'accepted';
 let photoName: string | null = null;
 /** RF-04: each setting's last accepted value, for the slider ends that follow it. */
 const accepted = new AcceptedValues();
+/** AT-01 to AT-04: Auto tone's search, its line and Undo. */
+const autoTone = new AutoToneState();
+/** AT-02: the worker of the search that runs, its own, so that the page stays usable; ended once the search is over or stops. */
+let toneWorker: Worker | null = null;
+/** AT-31: the face finder's cascade once loaded, which the page keeps. */
+let faceFinder: ArrayBuffer | null = null;
 
 /** UI-31: one build at a time, and only the newest settings count. */
 const builds = new LatestOnly<BuildParams>((id, params) => {
@@ -407,6 +417,7 @@ function settingInput(s: NumericSetting, how: 'moving' | 'released' | 'typed'): 
  * refusal and offer stay, and Export stays off.
  */
 function geometryChanged(how: Change): void {
+  autoToneChanged();
   checked = null;
   files = null;
   showFileSize();
@@ -540,6 +551,7 @@ function showFileSize(): void {
 function quickCheck(): CheckOutcome['state'] {
   if (!hasPhoto) {
     showFieldMessages(null, []);
+    showAutoTone();
     return (outcome = 'accepted'); // fit diameter and lock proportions need the photo's shape
   }
   const { shape: kind, ...settings } = readParams();
@@ -552,6 +564,7 @@ function quickCheck(): CheckOutcome['state'] {
     if (result.state === 'refused' && !keepsPreview(previewOf, chosenSubject())) emptyView(NO_PREVIEW);
   }
   accepted.checked(NUMERIC_SETTINGS.filter((s) => s.group === kind || s.group === 'tone').map((s) => [s.id, num(s.id)] as const));
+  showAutoTone();
   return (outcome = result.state);
 }
 
@@ -904,7 +917,7 @@ function receivePreview(data: PreviewData, ms: number, coarse: boolean, print: b
   $('pv-status').textContent += ` Geometry built in ${ms.toFixed(0)} ms.`;
 }
 
-// ---- The Tone section: shared by every shape (FC-02) and kept in local storage (FC-03).
+// ---- The Tone section: shared by every shape (FC-02). The browser keeps only which profile is in use (FC-03, TP-01).
 
 /** Local storage, or nothing when the browser blocks it; the page then works without remembering. */
 const store: KeyValueStore | null = (() => {
@@ -914,6 +927,8 @@ const store: KeyValueStore | null = (() => {
     return null;
   }
 })();
+// TP-01: the tone values that an earlier version kept are removed as the page opens, unread; the profile in use stays.
+forgetToneValues(store);
 /** SF-20: the saved filament profiles, which every open tab of the site shares, and the ones this page uses: the white (C-10) and the color panel's three (CO-06). */
 const filaments = new SavedFilaments(store);
 /** TB-01 to TB-09: the side panels' tabs, from when the page starts. */
@@ -937,8 +952,6 @@ async function saveGuide(): Promise<void> {
 }
 const GENERIC_OPTION = 'generic-white';
 const savedOption = (name: string) => `saved:${name}`;
-
-const profileLabel = (p: { name: string; measured?: string }) => (p.measured ? `${p.name} (measured ${p.measured})` : p.name);
 
 /** A drop-down's options, each a value and its text, and the one chosen. The options are written only when they change. */
 function fillSelect(id: string, options: [string, string][], chosen: string): void {
@@ -996,10 +1009,15 @@ function showToneNotes(): void {
   updateSavedFilaments(); // SF-16
 }
 
-/** Any change in the Tone section: remember it (FC-03) and update its notes. */
+/**
+ * Any change in the Tone section: remember the profile in use, and only that (FC-03, TP-01), and update its notes.
+ * TP-04: a preset in force follows a change of filament.
+ */
 function toneChanged(): void {
-  saveTone(store, readToneFields());
+  saveProfileInUse(store, filaments.used);
   showToneNotes();
+  followFilament();
+  followCurve(); // DC-03
 }
 
 /**
@@ -1045,6 +1063,118 @@ function readTone(): ToneParams {
     gamma: num('gamma'),
     profile: filaments.white(),
   };
+}
+
+// ---- Auto tone (AT-01 to AT-05): a search for the brightness, contrast and gamma that show the most detail.
+
+/** The settings of AT-10 that the search uses, with the three it varies, as one string: Undo stands for them (AT-04). */
+const toneInForce = () => JSON.stringify([readToneFields(), filaments.white()]);
+/** AP-01: version 1.3's search for a planet map on the dome, the search for photos and art everywhere else. */
+const whichSearch = () => toneSearchFor(shape(), choice('dm-kind'));
+/** AT-02: everything the search uses: the photo, the shape and the tone settings, and which search runs (AP-01). */
+const searchUses = () => JSON.stringify([photoName, shape(), toneInForce(), whichSearch()]);
+const TONE_VALUE_IDS = ['brightness', 'contrast', 'gamma'] as const;
+
+function toneBoxTexts(): ToneTexts {
+  return { brightness: $<HTMLInputElement>('brightness').value, contrast: $<HTMLInputElement>('contrast').value, gamma: $<HTMLInputElement>('gamma').value };
+}
+
+/** AT-03, AT-04: sets the three values as typing them would. */
+function typeTone(values: ToneTexts): void {
+  for (const id of TONE_VALUE_IDS) {
+    $<HTMLInputElement>(id).value = values[id];
+    pairs.get(id)!.fromBox();
+    settingInput(numericSetting(id), 'typed');
+  }
+}
+
+/**
+ * AT-01: the button is off with no photo, or while a setting the search uses holds a value the page refuses: one
+ * outside its range, or one with a refusal beside it. Undo stands beside it after a change (AT-04); the line under it.
+ */
+function showAutoTone(): void {
+  const refused = ['t-min', 't-max', ...TONE_VALUE_IDS].some((id) => !inItsRange(id) || fieldOf(id).classList.contains('bad'));
+  $<HTMLButtonElement>('auto-tone').disabled = !hasPhoto || refused;
+  $('auto-tone-undo').hidden = !autoTone.canUndo;
+  setText($('auto-tone-status'), autoTone.line);
+}
+
+/** AT-02, AT-04: after any change, a search whose photo, shape or settings changed stops; Undo goes once a tone setting changes. */
+function autoToneChanged(): void {
+  if (autoTone.changed(searchUses(), toneInForce())) endToneSearch();
+  showAutoTone();
+}
+
+function endToneSearch(): void {
+  toneWorker?.terminate();
+  toneWorker = null;
+}
+
+/**
+ * AT-02: the search runs in a worker of its own, which reads the photo as the others do. A press while it runs does
+ * nothing. AT-31: with Favor faces on, the face finder's cascade goes with it, loaded first if it is not yet. AP-01:
+ * the worker runs the search for this shape and photo kind.
+ */
+function pressAutoTone(): void {
+  if (!photoFile || $<HTMLButtonElement>('auto-tone').disabled) return;
+  const favor = $<HTMLInputElement>('favor-faces').checked;
+  const search = whichSearch();
+  const id = autoTone.press(searchUses(), favor, search);
+  if (id === null) return;
+  showAutoTone();
+  const photo = photoFile, tone = readTone();
+  void (favor ? faceFinderBytes() : Promise.resolve(null)).then((finder) => {
+    if (!autoTone.runs(id)) return; // it stopped while the cascade was loading (AT-02)
+    const worker = (toneWorker = newWorker());
+    worker.onmessage = (event: MessageEvent) => {
+      const message = event.data as FromWorker;
+      if (message.kind === 'auto-tone-result') toneSearched(worker, message.id, message.result);
+    };
+    worker.onerror = () => toneSearched(worker, id, null);
+    worker.postMessage({ kind: 'photo', file: photo } satisfies ToWorker);
+    worker.postMessage({ kind: 'auto-tone', id, tone, finder, search } satisfies ToWorker);
+  });
+}
+
+/**
+ * AT-31: the face finder's cascade, from beside the page: loaded when Auto tone first runs with Favor faces on, and
+ * kept. Null while it cannot be loaded, when the search runs as if Favor faces were off.
+ */
+async function faceFinderBytes(): Promise<ArrayBuffer | null> {
+  if (faceFinder) return faceFinder;
+  try {
+    const response = await fetch(FACE_FINDER_FILE);
+    if (!response.ok) return null;
+    faceFinder = await response.arrayBuffer();
+    return faceFinder;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * AT-03, AP-09: the search is over. Its values are set, and Undo stands beside the button: for a planet map with a
+ * gain of 1% or more, for photos and art unless the three boxes already hold them.
+ */
+function toneSearched(worker: Worker, id: number, result: AutoToneResult | PhotoToneResult | null): void {
+  if (worker !== toneWorker) return;
+  endToneSearch();
+  const before = toneBoxTexts();
+  const values = autoTone.finished(id, result, before);
+  if (values) {
+    typeTone(values);
+    autoTone.set(before, toneInForce());
+  }
+  showAutoTone();
+}
+
+/** AT-04: the three values back as they were before Auto tone changed them. */
+function undoAutoTone(): void {
+  const values = autoTone.undo();
+  if (!values) return;
+  typeTone(values);
+  autoTone.back(values);
+  showAutoTone();
 }
 
 // ---- The Colour filaments section (CO-06, CO-22, CO-52, CO-63, CO-74).
@@ -1372,6 +1502,7 @@ function showShape(): void {
   $('tone-colour-note').hidden = !colour;
   $('tone-curve-field').hidden = colour;
   $('polarity-field').hidden = colour;
+  $('part-tone-auto').hidden = colour; // AT-01: the color panel's tone works channel by channel
   $('format-3mf-text').textContent = colour ? '3MF, four parts' : '3MF';
   $('format-stl-text').textContent = colour ? 'STL files, zipped' : 'Binary STL';
   $('format-colour-hint').hidden = !colour;
@@ -1597,6 +1728,7 @@ async function onBuildMessage(event: MessageEvent): Promise<void> {
     case 'photo-failed':
       if (!photoFile) return;
       hasPhoto = false;
+      showAutoTone(); // AT-01: off with no photo
       showStatus(message.message, true);
       return;
     case 'checking':
@@ -1756,6 +1888,7 @@ function usePhoto(file: File, preset: string | null = null): void {
   showStatus(`Reading ${file.name}…`);
   buildWorker.postMessage({ kind: 'photo', file } satisfies ToWorker);
   previewWorker.postMessage({ kind: 'photo', file } satisfies ToWorker);
+  autoToneChanged();
 }
 
 /** No photo, as when the page opens: what was built goes, nothing more is built, and the preview is empty. */
@@ -1775,7 +1908,7 @@ function clearPhoto(): void {
   showStatus('Choose a photo to start.');
 }
 
-// ---- DM-80 to DM-84, DM-88 to DM-91, MP-01 to MP-06, MP-10, MP-11: the Preset choices of the dome, the nightlight shade and the color panel.
+// ---- DM-80 to DM-84, DM-88 to DM-91, MP-01 to MP-06, MP-10, MP-11, GW-01 to GW-06: the Preset choices of the dome, the nightlight shade, the color panel and the cylinder.
 
 /** DM-82, DM-89, MP-06: each picture's bytes, fetched from beside the page the first time a preset needs it, and kept. */
 const presetMaps = new Map<string, Promise<ArrayBuffer>>();
@@ -1783,7 +1916,7 @@ const presetMaps = new Map<string, Promise<ArrayBuffer>>();
 let presets: PresetState = NO_PRESET;
 
 /** The shapes with a Preset choice, and how the ids of its parts begin: the dome's is a drop-down, the others' rows of buttons (UI-24). */
-const PRESET_IDS = { dome: 'dm-preset', nightlight: 'nl-preset', colour: 'cp-preset' } as const;
+const PRESET_IDS = { dome: 'dm-preset', nightlight: 'nl-preset', colour: 'cp-preset', cylinder: 'cy-preset' } as const;
 const presetChoice = () => $<HTMLSelectElement>('dm-preset');
 /** What the color panel's Saturation reads now, whatever the shape. */
 const saturationReads = () => $<HTMLInputElement>('cf-saturation').value;
@@ -1795,24 +1928,116 @@ const mapSettingsRead = (): MapSettings => ({
   photoTurn: $<HTMLInputElement>('dm-turn').value,
 });
 
-/** Writes settings, by the core's keys, into their fields on the page. */
-function setFields(kind: ProjectShape, settings: Readonly<Record<string, string | number>>): void {
+/** GW-04: what one of the cylinder's settings reads now, by the core's key, as its field has it: a switch as "true" or "false". */
+function cylinderReads(key: string): string {
+  const f = SHAPE_FIELDS.cylinder.find((x) => x.key === key)!;
+  return f.kind === 'switch' ? String(isOn(f.id)) : f.kind === 'choice' ? choice(f.id) : $<HTMLInputElement>(f.id).value;
+}
+
+/** Writes settings, by the core's keys, into their fields on the page; a switch is on for true, as it reads (GW-02, GW-04). */
+function setFields(kind: ProjectShape, settings: Readonly<Record<string, string | number | boolean>>): void {
   for (const f of SHAPE_FIELDS[kind]) {
     if (!(f.key in settings)) continue;
     if (f.kind === 'number') setBox(f.id, String(settings[f.key]));
     else if (f.kind === 'choice') setChoice(f.id, String(settings[f.key]));
+    else if (f.kind === 'switch') $<HTMLInputElement>(f.id).checked = String(settings[f.key]) === 'true';
   }
+}
+
+// ---- TP-01 to TP-08: each preset of a white shape sets the Perceptual curve and its own brightness, contrast and gamma.
+
+/**
+ * TP-03, TP-04: what the preset in force set of the tone, and the four as they read before it did; null when none has.
+ * It is held apart from `presets`, which forgets a preset as it ends, so that the four can still go back then (TP-07).
+ */
+let toneKept: PresetToneKept | null = null;
+/** TP-04: the filament in use as the presets' values go, the generic white's or the Sunlu profile's, when last looked at. */
+let toneFilamentWas = toneFilament(filaments.white());
+/** DC-03: the default curve of the filament in use, when last looked at. */
+let curveDefaultWas = defaultCurve(filaments.white());
+
+/** TP-02: the four values a preset sets, as their fields read now. */
+const toneReads = (): PresetTone => ({
+  curve: choice('tone-curve'),
+  brightness: $<HTMLInputElement>('brightness').value,
+  contrast: $<HTMLInputElement>('contrast').value,
+  gamma: $<HTMLInputElement>('gamma').value,
+});
+
+/**
+ * TP-02, TP-04, TP-07: writes some of the four into their fields, whose sliders follow, as Reset tone and a project
+ * write them; the Tone section then follows as after any change in it. The caller sees that the job is built again.
+ */
+function setTone(values: Partial<PresetTone>): void {
+  if (values.curve !== undefined) setChoice('tone-curve', values.curve);
+  for (const id of TONE_VALUE_IDS) {
+    const value = values[id];
+    if (value !== undefined) setBox(id, value);
+  }
+  toneChanged();
+  showShape();
+  updateEnds();
+}
+
+/**
+ * TP-04: the filament in use has changed while a preset that set the tone is in force. If the four still read what it
+ * set, they take its values for the new filament; otherwise they stay, and so does what it kept.
+ */
+function followFilament(): void {
+  const before = toneFilamentWas;
+  toneFilamentWas = toneFilament(filaments.white());
+  const kept = toneForFilament(toneKept, before, toneFilamentWas, toneReads());
+  if (kept === null) return;
+  toneKept = kept;
+  setTone(kept.set);
+}
+
+/**
+ * DC-03, DC-04: the filament in use has changed. A curve that reads the default for the filament before takes the
+ * default for the new one; a curve the user chose stays. While a preset that set the tone is in force and the curve
+ * still reads what it set, the curve kept for the preset's end follows instead. TP-04 has had its turn first.
+ */
+function followCurve(): void {
+  const before = curveDefaultWas;
+  curveDefaultWas = defaultCurve(filaments.white());
+  const now = curveFollows(choice('tone-curve'), before, curveDefaultWas, toneKept);
+  toneKept = now.kept;
+  if (now.curve !== choice('tone-curve')) setTone({ curve: now.curve });
+}
+
+/**
+ * TP-07: wherever a preset can end (another preset or Your photo chosen, a photo of the user's own, a project, a
+ * picture that could not be loaded): once the preset that set the tone is no longer in force, each of the four that
+ * still reads what it set goes back to what was kept. True when one went back, so that the photo, if it stays, is
+ * built again.
+ */
+function presetToneEnded(): boolean {
+  const ended = toneBack(toneKept, presets.inForce, toneReads());
+  if (ended === null) return false;
+  toneKept = null;
+  if (Object.keys(ended.back).length === 0) return false;
+  setTone(ended.back);
+  return true;
 }
 
 /**
  * What the page has of presets from now on; every change of it goes through
- * here. MP-10: once the Mona Lisa has ended, Saturation goes back to what it
- * read before the preset set it, unless the user has changed it since. MP-11:
- * once a body's map is no longer the photo, the photo kind and the three angles
- * go back to what they read before one was, and what only a Disc shows comes
- * back, or goes, with them.
+ * here. GW-04: once the Great Wave has ended, Height, Fit diameter to photos
+ * and Repeat each go back to what they read before it set them, if they still
+ * read what it set (loadPreset keeps those values); what follows them, as the
+ * diameter's box and the photo fit, follows. MP-10: once the Mona Lisa has
+ * ended, Saturation goes back to what it read before the preset set it, unless
+ * the user has changed it since. MP-11: once a body's map is no longer the
+ * photo, the photo kind and the three angles go back to what they read before
+ * one was, and what only a Disc shows comes back, or goes, with them.
  */
 function setPresets(next: PresetState): void {
+  const back = settingsBack(presets, next, cylinderReads);
+  if (back !== null) {
+    setFields('cylinder', back);
+    showShape();
+    updateEnds();
+  }
   const saturation = saturationBack(presets, next, saturationReads());
   const map = mapSettingsBack(presets, next);
   presets = next;
@@ -1831,6 +2056,10 @@ function setPresets(next: PresetState): void {
  * reads As seen from Earth while Moon is chosen.
  */
 function showPreset(): void {
+  // GW-03, GW-06: the cylinder's choice, with the Great Wave's two lines while it is chosen.
+  const wave = shownPreset(presets, 'cylinder');
+  setChoice(PRESET_IDS.cylinder, wave);
+  $(`${PRESET_IDS.cylinder}-about`).hidden = wave === 'photo';
   for (const kind of ['nightlight', 'colour'] as const) {
     const shown = shownPreset(presets, kind);
     setChoice(PRESET_IDS[kind], shown);
@@ -1879,7 +2108,10 @@ async function presetChosen(kind: keyof typeof PRESET_IDS = 'dome'): Promise<voi
   const clear = clearsPhoto(presets, kind, chosen);
   setPresets(choosePreset(presets, kind, chosen));
   showPreset();
+  // TP-07: the preset before it has ended. A photo that stays, until another comes, is built with the tone put back.
+  const toneWent = presetToneEnded();
   if (clear) clearPhoto();
+  else if (toneWent) geometryChanged('choice');
   await loadPreset();
 }
 
@@ -1932,18 +2164,30 @@ async function loadPreset(): Promise<void> {
     endPreset(photoStays(presets));
     presetStatus(preset, notLoadedText(preset, reason(error)), true);
     if (held) {
-      // MP-05: the new shape is previewed and built with the other picture after all.
+      // MP-05: the new shape is previewed and built with the other picture after all. TP-07: the Mona Lisa has ended
+      // with it, and the tone it set goes back first.
+      presetToneEnded();
       holdPhoto();
       geometryChanged('choice');
-    }
+    } else if (presetToneEnded()) geometryChanged('choice');
     return;
   }
   // Another preset, Your photo, a photo of the user's own, a project or another shape came first.
   if (presets.loading !== preset) return;
+  // GW-04: what the cylinder's settings read just before the preset sets any of them, kept once it has.
+  const before = Object.fromEntries(SHAPE_FIELDS.cylinder.map((f) => [f.key, cylinderReads(f.key)]));
   const settings = settingsOnArrival(presets);
   setPresets(pictureArrived(presets, saturationReads(), mapSettingsRead()));
   presetStatus(null);
   setFields(preset.shape, settings);
+  setPresets(keptSettings(presets, settings, before));
+  // TP-02, TP-03: a white shape's preset sets the Perceptual curve and its own brightness, contrast and gamma for the
+  // filament in use, once while it is in force, and keeps the four as they read before.
+  const tone = toneOnArrival(toneKept, presets, preset, toneFilament(filaments.white()), toneReads());
+  if (tone !== null) {
+    toneKept = tone;
+    setTone(tone.set);
+  }
   $<HTMLInputElement>('photo').value = '';
   const presetPhoto = new File([bytes], preset.photo, { type: 'image/png' });
   usePhoto(presetPhoto, preset.id);
@@ -2057,6 +2301,7 @@ function applyProject(project: Project): string[] {
   // set goes back before the project's own settings come, and a color panel project's Saturation stands, and a dome
   // project's photo kind and angles.
   endPreset();
+  presetToneEnded(); // TP-07: and the tone a preset set, before the project's own tone values
   const added = filaments.place(project);
   fillSlots();
   colourStatus('');
@@ -2082,6 +2327,7 @@ function applyProject(project: Project): string[] {
   }
   const t = project.tone;
   applyToneFields({ tMin: String(t.tMin), tMax: String(t.tMax), brightness: String(t.brightness), contrast: String(t.contrast), gamma: String(t.gamma), polarity: t.polarity, curve: t.curve, profile: filaments.used });
+  curveDefaultWas = defaultCurve(filaments.white()); // DC-05: the project's own curve stands, whatever filament it brings
   toneChanged();
   const l = project.lighting;
   $<HTMLInputElement>('pv-lamp').checked = l.lampInPlace;
@@ -2151,10 +2397,12 @@ function main(): void {
     if (!file) return;
     endPreset(); // DM-81
     usePhoto(file);
+    presetToneEnded(); // TP-07: before the photo is read and built
   });
   // DM-80, DM-81, MP-01: a Preset choice loads or clears the photo; it changes no setting of its own.
   presetChoice().addEventListener('change', () => void presetChosen());
   for (const kind of ['nightlight', 'colour'] as const) for (const r of radios(PRESET_IDS[kind])) r.addEventListener('change', () => void presetChosen(kind));
+  for (const r of radios(PRESET_IDS.cylinder)) r.addEventListener('change', () => void presetChosen('cylinder')); // GW-01
   // PJ-10, PJ-11: Save project under Export, Open project at the top of Inputs.
   $('project-save').addEventListener('click', () => void saveProject());
   $('project-open').addEventListener('click', () => $<HTMLInputElement>('project-file').click());
@@ -2173,14 +2421,17 @@ function main(): void {
   });
   for (const r of radios('format')) r.addEventListener('input', showFileSize);
   $('device-class').textContent = deviceLine(device);
-  // FC-03: the Tone section opens as it was left, with the saved profiles listed (FC-41).
-  applyToneFields(loadTone(store));
+  // TP-01: the Tone section opens with its defaults, whatever an earlier visit left, and with the profile in use (FC-03);
+  // DC-02: the curve's default is the one for that profile. The saved profiles are listed (FC-41).
+  applyToneFields({ ...TONE_FIELD_DEFAULTS, curve: defaultCurve(filaments.white()), profile: filaments.used });
   showToneNotes();
   const toneSection = $('tone-settings');
   // Choices and switches that change the mesh.
   for (const el of document.querySelectorAll<HTMLInputElement>('#inputs-body input[type=radio], #inputs-body input[type=checkbox]')) {
     if (el.name === 'cal-kind') continue; // which strip is read changes no model
     if (el.name === PRESET_IDS.nightlight || el.name === PRESET_IDS.colour) continue; // a preset changes the photo, above
+    if (el.name === PRESET_IDS.cylinder) continue; // GW-01: so does the cylinder's
+    if (el.id === 'favor-faces') continue; // AT-30: it changes nothing until Auto tone is pressed
     el.addEventListener('input', () => {
       if (toneSection.contains(el)) toneChanged();
       if (el.name === 'shape') shapeChosen(); // MP-05
@@ -2196,6 +2447,12 @@ function main(): void {
   // A border box left empty shows t_max again once the user leaves it.
   for (const id of BORDER_FIELDS) $(id).addEventListener('change', followTMax);
   $('tone-reset').addEventListener('click', resetTone);
+  $('auto-tone').addEventListener('click', pressAutoTone);
+  $('auto-tone-undo').addEventListener('click', undoAutoTone);
+  // AT-30: Favor faces as it was left in this browser. It changes nothing until Auto tone is pressed.
+  const favorFaces = $<HTMLInputElement>('favor-faces');
+  favorFaces.checked = loadFavorFaces(store);
+  favorFaces.addEventListener('input', () => saveFavorFaces(store, favorFaces.checked));
   // The Colour filaments section (CO-74).
   fillSlots();
   showTrio();
@@ -2226,11 +2483,13 @@ function main(): void {
     change: changeFilaments,
     range: () => ({ tMin: $<HTMLInputElement>('t-min').value, tMax: $<HTMLInputElement>('t-max').value }),
     linear: () => shape() !== 'colour' && choice('tone-curve') === 'linear', // the color panel has no tone curve (CO-12)
+    curve: () => (shape() !== 'colour' ? (choice('tone-curve') as ToneCurve) : null), // DC-06
     show: (open) => {
       if (open) showChecksBox(false); // SF-02
       showInMiddle('saved-view', open);
     },
     addPhoto: addPhotoTo, // LB-28
+    tone: () => ({ fields: readToneFields(), profile: filaments.white() }), // HW-04 to HW-09
   });
   // SF-20: the lists are read again when the page comes back into view: from another tab, or from where the browser kept it
   // whole (PS-03). Two windows side by side are both in view all the while, so there the one that gets the focus reads them.

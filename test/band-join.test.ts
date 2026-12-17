@@ -64,7 +64,8 @@ async function filesOf(mesh: Mesh, thickness: Float64Array | undefined, tMin: nu
 async function unitedFreeExports(): Promise<Record<string, string>> {
   const files: Record<string, Uint8Array> = {};
   const image = photo(96, 72);
-  const cylinder = await buildCylinder(image, { fitter: false });
+  // ND-02: at the height of the files before the band join.
+  const cylinder = await buildCylinder(image, { height: 100, fitter: false });
   Object.assign(files, await filesOf(cylinder.mesh, cylinder.thickness, cylinder.settings.tMin, 'bt07-cylinder-no-fitter'));
   const dome = buildDome(image);
   Object.assign(files, await filesOf(dome.mesh, dome.thickness, dome.settings.tMin, 'bt07-dome'));
@@ -183,7 +184,8 @@ test('NL-46, NA-17: a nightlight job draws its corner radius last, evenly from 0
 });
 
 test("EA-08: the nightlight shade exports the same bytes as before the cylinder's picture edges; the dome, the color panel and the strips are BT-07's", { timeout: 600000 }, async () => {
-  const m = await buildNightlight(photo(96, 72), {});
+  // ND-01: at the shade's measurements of commit 9523489, which made these files.
+  const m = await buildNightlight(photo(96, 72), { openingAngle: 130, clipHeight: 1.5, clipWall: 2, standoff: 22, cornerRadius: 6 });
   const files = await filesOf(m.mesh, m.thickness, m.settings.tMin, 'ea08-nightlight');
   assert.deepEqual(Object.fromEntries(Object.entries(files).map(([name, b]) => [name, `${b.length} ${sha256(b)}`])), {
     'ea08-nightlight.3mf': '1671831 c9289bb870a7d5b1df8b0da298d5fff0b4e415ceed5cbee2889963574ab8ebdc',

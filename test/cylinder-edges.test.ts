@@ -115,6 +115,9 @@ function samplesByRule(photo: Rgba8, given: Partial<CylinderSettings>) {
   return { nU, nV, C, b, B, z1, places, lines, samples: out };
 }
 
+/** ND-02: the cylinder's fitter before 16 December 2026, at which the numbers below were worked out by hand. */
+const BEFORE_ND02: Partial<CylinderSettings> = { height: 100, hubHole: 30, fitterThickness: 3 };
+
 test('CE-02 to CE-04: every sample of the wall is as thick as the rules make it, in every layout', () => {
   const wide = waves(200, 150), tall = waves(90, 200), panorama = waves(400, 60), strip = waves(12, 240);
   const all = { soft: true, slope: true };
@@ -142,7 +145,7 @@ test('CE-02 to CE-04: every sample of the wall is as thick as the rules make it,
     ['a border just 1.2 mm thicker than t_min', wide, { tMin: 1.1, tMax: 2.3 }, { ...all, lines: [0] }],
   ];
   for (const [name, photo, given, expected] of jobs) {
-    const job = { pitch: 0.5, ...given };
+    const job = { pitch: 0.5, ...BEFORE_ND02, ...given };
     const c = cylinderSamples(photo, job);
     const want = samplesByRule(photo, job);
     assert.deepEqual([c.nU, c.nV], [want.nU, want.nV], name);
@@ -194,8 +197,8 @@ for (const [name, settings] of EA01) {
   });
 }
 
-test('EA-02: the map of the white photo at the defaults: the slope down its middle, the soft sides along z = 50 mm, and the groove at s = 0', () => {
-  const c = cylinderSamples(white, {});
+test('EA-02: the map of the white photo at the defaults, with the fitter before ND-02: the slope down its middle, the soft sides along z = 50 mm, and the groove at s = 0', () => {
+  const c = cylinderSamples(white, BEFORE_ND02);
   const { s0, s1 } = c.layouts[0];
   assert.deepEqual([c.nU, c.nV, c.grooves.length], [1257, 500, 1]);
   const at = (i: number, z: number) => c.thickness[Math.round((100 - z) / 0.2) * c.nU + i];
@@ -232,7 +235,7 @@ function ring(m: CylinderModel, z: number): { s: number; radius: number }[] {
 }
 
 test('EA-03: in the exported mesh the smooth face keeps its radius but at the groove, 0.6 mm deep on its line; as many points and triangles as before', { timeout: 600000 }, async () => {
-  /** From the build at 9523489: triangles and points. */
+  /** From the build at 9523489, at the height of then, 100 mm (ND-02), whose top is z = 100: triangles and points. */
   const before = { on: [1_227_590, 613_789], off: [1_264_542, 632_271] };
   const radii = (m: CylinderModel, z: number, inward: 1 | -1) => {
     const points = ring(m, z);
@@ -244,19 +247,19 @@ test('EA-03: in the exported mesh the smooth face keeps its radius but at the gr
     }
     return points.map((v) => inward * (v.radius - m.radius));
   };
-  const on = await buildCylinder(white);
+  const on = await buildCylinder(white, BEFORE_ND02);
   const top = radii(on, 100, 1);
   // At s = 0, and one column, 0.2 mm, to either side. The first point may come out a hair before the seam.
   const deepest = [...top].sort((a, b) => b - a).slice(0, 6).map((v) => +v.toFixed(2));
   assert.deepEqual(deepest, [0.6, 0.36, 0.36, 0.12, 0.12, 0]);
   assert.deepEqual([on.triangles, on.points], before.on);
-  const off = await buildCylinder(white, { fitter: false });
+  const off = await buildCylinder(white, { height: 100, fitter: false });
   radii(off, 100, 1);
   radii(off, 0, 1);
   assert.deepEqual([off.triangles, off.points], before.off);
   // Inside relief: the smooth face is the outer one, and the groove goes inward. Twice round: two grooves.
-  radii(await buildCylinder(white, { reliefSide: 'inside', fitter: false, pitch: 0.4 }), 100, -1);
-  const twice = await buildCylinder(white, { repeat: 2, fitDiameter: true, pitch: 0.4, facingAngle: 25 });
+  radii(await buildCylinder(white, { height: 100, reliefSide: 'inside', fitter: false, pitch: 0.4 }), 100, -1);
+  const twice = await buildCylinder(white, { ...BEFORE_ND02, repeat: 2, fitDiameter: true, pitch: 0.4, facingAngle: 25 });
   assert.equal(radii(twice, 100, 1).filter((v) => v > 0.59).length, 2);
   // CY-23: the wall's outer size stays.
   for (const m of [on, off]) assert.equal(m.outerDiameter, 86);
@@ -264,15 +267,15 @@ test('EA-03: in the exported mesh the smooth face keeps its radius but at the gr
 
 test('EA-04: with no border anywhere the files are as before, byte for byte; with a Thin border only the photo\'s sides change, and the smooth face is as before', { timeout: 600000 }, async () => {
   const image = await photoP1();
-  const bare = await buildCylinder(image, { borderWidth: 0, divider: 0, fit: 'fill', fitter: false });
+  const bare = await buildCylinder(image, { height: 100, borderWidth: 0, divider: 0, fit: 'fill', fitter: false });
   assert.deepEqual(await filesOf(bare, 'ea04-cylinder'), {
     'ea04-cylinder.3mf': '13055687 b6f00be54436f1714bcb4485dcd78a6723b7836c52ab102ddb0ab4471f5397c9',
     'ea04-cylinder.stl': '63227184 435eec31b22ffe4204b7765b7220c8fe31cece8e958da89e12e9704c1eaf0f0b',
   });
-  const thin = await buildCylinder(image, { borderStyle: 'thin' });
+  const thin = await buildCylinder(image, { ...BEFORE_ND02, borderStyle: 'thin' });
   assert.ok(fullCheck(thin).pass);
   const { s0, s1 } = thin.layout;
-  const { samples } = samplesByRule(image, { borderStyle: 'thin' });
+  const { samples } = samplesByRule(image, { ...BEFORE_ND02, borderStyle: 'thin' });
   // The map of before: this one, with the photo's own thickness within 1.5 mm of its sides.
   let changed = 0;
   const map = thin.thickness.map((t, k) => {
@@ -302,8 +305,9 @@ test('EA-05: which jobs have which groove lines; each is valid', { timeout: 6000
     const validation = fullCheck(m);
     assert.ok(validation.pass, `${name}: ${String(validation.failed)}`);
     assert.deepEqual(m.grooves.map((x) => +(x / m.wrap).toFixed(9)), lines, name);
-    // Both grooves are in the wall itself, half-way up: 0.6 mm deep in each face on the line, and nowhere else.
-    const deep = ring(m, 100).filter((v) => v.radius - m.radius > 0.3).map((v) => Math.round((v.s / m.wrap) * m.nU) % m.nU);
+    // Both grooves are in the wall itself, half-way up: 0.6 mm deep in each face on the line, and nowhere else. The
+    // smooth face has points at its top and bottom only.
+    const deep = ring(m, m.settings.height).filter((v) => v.radius - m.radius > 0.3).map((v) => Math.round((v.s / m.wrap) * m.nU) % m.nU);
     assert.deepEqual(deep.sort((a, b) => a - b), lines.map((x) => x * m.nU), name);
     const row = Math.round(m.nV / 2) * m.nU;
     const cut = Array.from({ length: m.nU }, (_, i) => i).filter((i) => m.inPhoto[row + i] === 0 && m.thickness[row + i] < m.borderValue - 0.3);
@@ -313,7 +317,7 @@ test('EA-05: which jobs have which groove lines; each is valid', { timeout: 6000
 
 test('EA-06: twice round with the diameter fitted: the two halves of the map agree, and the preview builds one and draws it twice, with Print pitch on and off', { timeout: 600000 }, async () => {
   const image = await photoP1();
-  const job: Partial<CylinderSettings> = { repeat: 2, fitDiameter: true };
+  const job: Partial<CylinderSettings> = { ...BEFORE_ND02, repeat: 2, fitDiameter: true };
   const c = cylinderSamples(image, job);
   const half = c.nU / 2;
   let far = 0;

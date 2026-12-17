@@ -18,7 +18,11 @@ import {
 import { afterViewOutOfMemory, PRINT_DIVISIONS, PRINT_PITCH_FAILED, previewLine, VIEW_OUT_OF_MEMORY } from '../src/print-pitch.js';
 import { buildCylinder, columnCount, cylinderSamples, gridSize, type CylinderSettings } from '../src/cylinder.js';
 import { closedTubeTriangleCount } from '../src/closedtube.js';
-import { nightlightSamples } from '../src/nightlight.js';
+import { nightlightSamples, type NightlightSettings } from '../src/nightlight.js';
+
+/** ND-01, ND-02: the shade's measurements and the cylinder's height at 6c5ad6a, whose triangles PX-01 holds. */
+const BEFORE_ND01: Partial<NightlightSettings> = { openingAngle: 130, clipHeight: 1.5, clipWall: 2, standoff: 22, cornerRadius: 6 };
+const BEFORE_ND02: Partial<CylinderSettings> = { height: 100 };
 import { direction, domeSamples } from '../src/dome.js';
 import { checkColourPanel, COLOUR_PANEL_DEFAULTS } from '../src/colour-panel.js';
 import { panelGrid } from '../src/panel.js';
@@ -43,13 +47,13 @@ const AT_6C5AD6A: Record<string, { off: number; on: number }> = {
 /** The smooth face as `6c5ad6a`'s preview built it, point (i, j), from the shape's own samples at the preview's pitch. */
 function smoothAt6c5ad6a(shape: string, image: Rgba8, pitch: number): { cols: number; rows: number; wrap: boolean; hole?: boolean; at: (i: number, j: number) => V3 } {
   if (shape === 'cylinder') {
-    const c = cylinderSamples(image, { pitch });
+    const c = cylinderSamples(image, { ...BEFORE_ND02, pitch });
     const sin = Float64Array.from({ length: c.nU }, (_, i) => Math.sin(c.angle(i)));
     const cos = Float64Array.from({ length: c.nU }, (_, i) => Math.cos(c.angle(i)));
     return { cols: c.nU, rows: c.nV + 1, wrap: true, at: (i, j) => [c.radius * sin[i], -c.radius * cos[i], c.height - j * c.rowPitch] };
   }
   if (shape === 'nightlight') {
-    const n = nightlightSamples(image, { pitch });
+    const n = nightlightSamples(image, { ...BEFORE_ND01, pitch });
     const { nU, nV, depth: D, insets } = n.panel;
     const W = n.settings.width, H = n.settings.height;
     // As 6c5ad6a's, but for the round corners, where each row runs from side to side of the outline (NL-32, NL-36).
@@ -90,11 +94,11 @@ function edgeCount(shape: string, f: SmoothFace, hole: boolean): number {
   return 2 * f.cols + 2 * f.rows - 4;
 }
 
-test('PX-01: each shape at its defaults, Print pitch off and on: the smooth face drawn from the relief points is 6c5ad6a\'s, with its colours; no second grid; 6c5ad6a\'s triangles less that grid\'s', { timeout: 900000 }, async () => {
+test('PX-01: each shape at its defaults, the shade and the cylinder\'s height at 6c5ad6a\'s, Print pitch off and on: the smooth face drawn from the relief points is 6c5ad6a\'s, with its colours; no second grid; 6c5ad6a\'s triangles less that grid\'s', { timeout: 900000 }, async () => {
   const image = await photo();
   for (const shape of ['cylinder', 'nightlight', 'dome', 'colour'] as const) {
     for (const [mode, divisions] of [['off', PREVIEW_DIVISIONS], ['on', PRINT_DIVISIONS]] as const) {
-      const d = previewFor(shape, image, {}, divisions);
+      const d = previewFor(shape, image, shape === 'nightlight' ? BEFORE_ND01 : shape === 'cylinder' ? BEFORE_ND02 : {}, divisions);
       const f = d.smooth!;
       const name = `${shape}, Print pitch ${mode}`;
       const old = smoothAt6c5ad6a(shape, image, d.pitch);

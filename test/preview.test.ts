@@ -53,8 +53,8 @@ function nearestWall(d: PreviewData, x: number, y: number, z: number, smooth: bo
 test('LA-01: nightlight shade: S is 1 nearest the lamp and (d_min / d)² · cos α at the picture corners; both faces match', () => {
   const d = previewNightlight(grey());
   const { S, dMin, lamp } = lampLight(d, light());
-  assert.deepEqual(lamp, [30, 25, 25]); // the clip's axis (W/2, D + s_c), 25 mm up
-  assert.equal(dMin, 22);
+  assert.deepEqual(lamp, [30, 23, 25]); // the clip's axis (W/2, D + s_c), 25 mm up, with ND-01's standoff of 20 mm
+  assert.equal(dMin, 20);
   const D = d.smooth!.y; // the smooth face's y, which the drawing works out (PM-01)
   const nearest = nearestWall(d, 30, D, 25, true);
   assert.ok(Math.abs(S[nearest] - 1) < 1e-6, `S nearest the lamp ${S[nearest]}`);

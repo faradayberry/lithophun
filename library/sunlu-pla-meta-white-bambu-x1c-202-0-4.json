@@ -1,0 +1,22 @@
+{
+  "lithophunProfile": 1,
+  "name": "Sunlu PLA Meta White Bambu X1C 202 0.4",
+  "measured": "2026-12-06",
+  "points": [
+    [0.4, 0.510244],
+    [0.8, 0.398289],
+    [1.2, 0.310318],
+    [1.6, 0.244281],
+    [2, 0.198695],
+    [2.4, 0.172979],
+    [2.8, 0.144812],
+    [3.2, 0.128075],
+    [3.6, 0.114217],
+    [4, 0.101249],
+    [4.4, 0.088875],
+    [4.8, 0.071657]
+  ],
+  "photo": "sunlu-pla-meta-white-bambu-x1c-202-0-4.jpg",
+  "corners": [[1155.73, 357.58], [41.11, 363.9], [42.69, 136.28], [1150.99, 139.2]],
+  "library": {"manufacturer": "Sunlu", "materialType": "PLA", "materialName": "Meta White", "printer": "Bambu X1C", "temperatureC": 202, "nozzleMm": 0.4, "license": "CC0-1.0", "added": "2026-12-16"}
+}

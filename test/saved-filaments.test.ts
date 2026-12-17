@@ -20,7 +20,7 @@ import { GENERIC_WHITE, profileFileText, type ProfileSpec, type StoredProfileSpe
 import { projectBytes, readProject, type Project } from '../src/project.js';
 import { SavedFilaments, type ProfileKind, type SavedProfile } from '../src/saved-profiles.js';
 import { calibrationSaid, colourStrip, DELETE_QUESTION, SavedSection, whiteStrip, type ChosenFile } from '../src/saved-section.js';
-import { loadTone, PROFILES_KEY, saveTone, TONE_FIELD_DEFAULTS, TONE_KEY, type KeyValueStore } from '../src/tone-store.js';
+import { loadProfileInUse, PROFILES_KEY, saveProfileInUse, TONE_FIELD_DEFAULTS, TONE_KEY, type KeyValueStore } from '../src/tone-store.js';
 
 const text = async (path: string) => new TextDecoder().decode(await readFile(path));
 
@@ -227,7 +227,7 @@ test('SF-11, SF-14: what the browser remembers as chosen goes by the new name to
   one.add(some.white('A', 1));
   one.add(some.colour('C', 1));
   one.chooseSlot(2, { kind: 'saved', name: 'C' });
-  saveTone(store, { ...TONE_FIELD_DEFAULTS, tMax: '4', profile: 'A' }); // the page has chosen A
+  saveProfileInUse(store, 'A'); // the page has chosen A
   const two = new SavedFilaments(store);
   two.use(null);
   two.chooseSlot(0, { kind: 'picked', hex: '#123456' });
@@ -235,12 +235,12 @@ test('SF-11, SF-14: what the browser remembers as chosen goes by the new name to
   two.rename('colour', 'C', 'D');
   const later = new SavedFilaments(store);
   assert.equal(later.used, 'B');
-  assert.deepEqual(loadTone(store), { ...TONE_FIELD_DEFAULTS, tMax: '4', profile: 'B' }, 'the other tone values stay');
+  assert.equal(store.items.get(TONE_KEY), '{"profile":"B"}', 'and nothing more: no tone value is kept (TP-01)');
   assert.deepEqual(later.slots, [{ kind: 'picked', hex: '#123456' }, { kind: 'builtin', colour: 'magenta' }, { kind: 'saved', name: 'D' }]);
   two.remove('white', 'B');
   two.remove('colour', 'D');
   assert.equal(new SavedFilaments(store).used, null);
-  assert.equal(loadTone(store).profile, null);
+  assert.equal(loadProfileInUse(store), null);
   assert.deepEqual(new SavedFilaments(store).slots[2], { kind: 'builtin', colour: 'yellow' });
 });
 
@@ -414,7 +414,7 @@ test('SF-07, SF-10, SF-14: each card\'s buttons, whose names end in the profile\
 test('SG-03: a name with spaces at both ends, none, spaces only, its own and another\'s; the renamed profile keeps its place, its date and its points, and stays in use, also after a reload', () => {
   const store = new Storage();
   const { filaments, section } = opened(false, store);
-  const tone = () => saveTone(store, { ...TONE_FIELD_DEFAULTS, profile: filaments.used }); // as the page does when its profile changes
+  const tone = () => saveProfileInUse(store, filaments.used); // as the page does when its profile changes
   for (const [n, name] of ['Filament 2026-12-06', 'B', 'C'].entries()) filaments.add(some.white(name, n));
   filaments.use('Filament 2026-12-06');
   tone();

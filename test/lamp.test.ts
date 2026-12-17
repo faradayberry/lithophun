@@ -223,7 +223,7 @@ test('CA-07: P1 with the fitter at its defaults is valid; no sample below z = b 
   const m = await buildCylinder(decodePng(await readFile(P1), inflateSync));
   const validation = fullCheck(m);
   assert.ok(validation.pass, String(validation.failed));
-  assert.equal(m.bottomBand, 4);
+  assert.equal(m.bottomBand, 6); // ND-02's fitter thickness of 5 mm, and 1 mm
   const H = m.settings.height;
   for (let j = 0; j <= m.nV; j++) {
     const z = H - (j * H) / m.nV;

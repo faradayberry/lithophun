@@ -74,12 +74,13 @@ function visibleText(html: string): string {
 /**
  * The Licenses page as served, without the texts it quotes word for word (WR-78, SA-14): the project's and the
  * kernel's licence texts, as their packages ship them, and the two notices built into the kernel (WR-72 v1.4), musl's
- * among them with its own British spellings, such as "labelled".
+ * among them with its own British spellings, such as "labelled"; and the face finder's license, as input F1 has it
+ * (AT-38).
  */
 function licensesPageOwnText(): string {
   const html = site.pageText('.', 'licenses.html');
   const quoted = [...html.matchAll(/<pre class="licence">[\s\S]*?<\/pre>/g)];
-  assert.equal(quoted.length, 4, 'two licence texts and the two notices built into the kernel');
+  assert.equal(quoted.length, 5, 'two licence texts, the two notices built into the kernel, and the face finder\'s license');
   return visibleText(html.replace(/<pre class="licence">[\s\S]*?<\/pre>/g, ' '));
 }
 
@@ -96,7 +97,7 @@ test('WA-15: every page of the site, as it is served, and the words in the galle
 // ---- SA-14: NOTICE, the published SOURCE.txt files and the Licenses page.
 
 /** SR-02: the inputs the source release publishes, each SOURCE.txt from its File: line on (SR-03). */
-const PUBLISHED_INPUTS = ['P1', 'P4', 'P5', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10'];
+const PUBLISHED_INPUTS = ['P1', 'P4', 'P5', 'P6', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'F1'];
 
 test('SA-14 (SR-41, SR-44 to SR-46): WA-15\'s list over NOTICE, every published SOURCE.txt and the Licenses page as served finds nothing', async () => {
   american(new TextDecoder().decode(await readFile('NOTICE')), 'NOTICE');
@@ -109,8 +110,8 @@ test('SA-14 (SR-41, SR-44 to SR-46): WA-15\'s list over NOTICE, every published 
   }
   american(licensesPageOwnText(), 'licenses.html');
   // Each map's License line, as its SOURCE.txt gives it, is on the Licenses page (SR-44), and the Mona Lisa pictures'
-  // (MP-07).
-  assert.equal(site.pageText('.', 'licenses.html').split('<p>License: ').length - 1, 11);
+  // (MP-07), the Great Wave picture's (GW-07) and the face finder's (AT-38).
+  assert.equal(site.pageText('.', 'licenses.html').split('<p>License: ').length - 1, 13);
 });
 
 // ---- What the page's code and the core can show.

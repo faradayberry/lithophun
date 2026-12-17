@@ -10,10 +10,14 @@
 // LB-28), as Load profile file does with a photo chosen with its profile file
 // (LB-18). The library's group comes last, from library/index.json (LB-30 to
 // LB-35). Every photo is drawn on a canvas from its bytes, never shown by its
-// address (LB-17).
+// address (LB-17). After the introduction, How it works draws its four charts
+// for the Tone tab's values and the profile in use (HW-01 to HW-12).
 
 import type { PhotoTarget } from '../src/add-photo.js';
+import { ChartTone, howItWorks } from '../src/how-it-works.js';
 import { bytesOfAddress, libraryEntries, namePreview, PART_LABELS, photoAlternative, SENDING, TICK } from '../src/library.js';
+import type { ProfileSpec } from '../src/profile.js';
+import type { ToneCurve } from '../src/photo.js';
 import type { SavedFilaments, Sending } from '../src/saved-profiles.js';
 import {
   DELETE_QUESTION,
@@ -27,6 +31,8 @@ import {
   type GroupView,
   type PhotoState,
 } from '../src/saved-section.js';
+import type { ToneFields } from '../src/tone-store.js';
+import { initHowItWorks, showHowItWorks } from './how-it-works.js';
 import { focusFirst } from './middle.js';
 import { download, hasSavePicker, MIME, pickFile } from './save.js';
 
@@ -37,10 +43,14 @@ export interface SavedHost {
   range(): { tMin: string; tMax: string };
   /** FC-05: whether the job's tone curve is Linear. */
   linear(): boolean;
+  /** DC-06: the tone curve shown, or null on the color panel, which has none (CO-12). */
+  curve(): ToneCurve | null;
   /** SF-02: puts the section in the middle of the page, or takes it away. */
   show(open: boolean): void;
   /** LB-28: opens the calibration adding the photo to the saved profile; `back` gives the focus back once it closes. */
   addPhoto(target: PhotoTarget, file: File, back: () => void): void;
+  /** HW-04 to HW-09: the Tone tab's boxes and choices as they stand, and the white profile in use. */
+  tone(): { fields: ToneFields; profile: ProfileSpec };
 }
 
 interface Card {
@@ -98,10 +108,14 @@ const resized = new ResizeObserver((entries) => {
 let forms = 0;
 /** LB-28: the saved profile whose Add photo opened the file chooser. */
 let photoFor: string | null = null;
+/** HW-09: the values the charts use, the last that the page accepted; followed also while the section is closed. */
+const chartTone = new ChartTone();
 
 export function initSavedFilaments(filaments: SavedFilaments, h: SavedHost): void {
   host = h;
   section = new SavedSection(filaments);
+  chartTone.follow(host.tone().fields);
+  initHowItWorks();
   for (const id of ['saved-open-top', 'saved-open']) {
     $(id).addEventListener('click', () => {
       opener = $(id);
@@ -145,8 +159,10 @@ export function initSavedFilaments(filaments: SavedFilaments, h: SavedHost): voi
   });
 }
 
-/** SF-16: the section follows what happened elsewhere on the page. */
+/** SF-16, HW-09: the section follows what happened elsewhere on the page; the charts' values follow the Tone tab even while it is closed. */
 export function updateSavedFilaments(): void {
+  if (!host) return; // the page is still starting
+  chartTone.follow(host.tone().fields);
   if (isOpen) draw();
 }
 
@@ -201,6 +217,9 @@ function draw(): void {
   const { tMin, tMax } = host.range();
   const view = section.view(tMin, tMax);
   setText($('saved-intro'), view.introduction);
+  // HW-01 to HW-09: How it works, for the values the page accepted and the profile in use.
+  const tone = host.tone();
+  showHowItWorks(howItWorks({ ...chartTone.follow(tone.fields), curve: tone.fields.curve, polarity: tone.fields.polarity, profile: tone.profile }));
   const shown = new Set(view.groups.flatMap((g) => g.cards.map((c) => c.key)));
   for (const [key, card] of cards) {
     if (shown.has(key)) continue;
@@ -550,7 +569,7 @@ function press(card: Card, does: CardButton): void {
     pressLibrary(card, does);
     return;
   }
-  if (does === 'use') host.change(() => section.use(kind === 'generic' ? null : name, host.linear()));
+  if (does === 'use') useProfile(() => section.use(kind === 'generic' ? null : name, host.linear()));
   if (kind === 'generic') return; // Use is its only button
   switch (does) {
     case 'rename': {
@@ -631,10 +650,21 @@ function press(card: Card, does: CardButton): void {
   }
 }
 
+/**
+ * SF-10, LB-33: Use, on a saved profile's card or a library card. DC-06: once the page has followed the change of
+ * filament, the message says what the tone curve shown did.
+ */
+function useProfile(work: () => void): void {
+  const before = host.curve();
+  host.change(work);
+  section.curveFollowed(before, host.curve());
+  draw();
+}
+
 /** LB-33 to LB-35: Use, Show photo or Hide photo, and Save file on a library card. */
 function pressLibrary(card: Card, does: CardButton): void {
   const { name } = card.view;
-  if (does === 'use') host.change(() => section.useEntry(name, host.linear()));
+  if (does === 'use') useProfile(() => section.useEntry(name, host.linear()));
   else if (does === 'photo') void togglePhoto(name);
   else if (does === 'file') void saveEntry(name);
 }

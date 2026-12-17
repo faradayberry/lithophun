@@ -32,6 +32,8 @@ import { GENERIC_WHITE, lightRatio, lightRatioText, profileFileText, profileFrom
 import { Refusal } from './refusal.js';
 import { pointsOf, type Editing, type ProfileKind, type SavedFilaments, type SavedProfile, type Sending } from './saved-profiles.js';
 import type { SavedWhite } from './tone-store.js';
+import type { ToneCurve } from './photo.js';
+import { CURVE_NAMES } from './default-curve.js';
 
 // ---- SF-06: the strip.
 
@@ -155,6 +157,8 @@ export interface SectionView {
 }
 
 const GENERIC_NAME = 'Generic white';
+/** FC-05, SF-10: after a Use, while the curve is still Linear (DC-06). */
+const LINEAR_NOTE = ' The tone curve is Linear, so this changes only the lit preview.';
 const NO_WHITE = 'Nothing saved yet. Calibrate a filament to measure your own, or load a profile file.';
 const COLOR_GROUP = 'For the color panel. Choose them on its Filaments tab.';
 const NO_COLOR = 'Nothing saved yet. Calibrate a filament with the color strip, save a picked color on the Filaments tab, or load a profile file.';
@@ -273,6 +277,8 @@ export class SavedSection {
   library: LibraryState = { state: 'loading' };
   /** LB-34: the library cards whose photo is shown, by their name. */
   private readonly photos = new Map<string, PhotoState>();
+  /** DC-06: the message that the last Use gave, without a sentence on the tone curve, until the page says what the curve did. */
+  private used: string | null = null;
 
   /**
    * `heldBack`: whether color is held back (WR-85); `server`: where Send to the library sends a submission file, or
@@ -343,6 +349,19 @@ export class SavedSection {
   /** A new message, which takes the place of the last one. */
   say(text: string, bad = false): void {
     this.said = [{ text, bad }];
+    this.used = null;
+  }
+
+  /**
+   * DC-06: once the page has followed a Use (SF-10, LB-33), the tone curve shown before it and after, or null where
+   * none shows, as on the color panel (CO-12). If DC-03 changed the curve, the Use's message ends by saying so, in
+   * place of FC-05's sentence, which stays only while the curve is still Linear.
+   */
+  curveFollowed(before: ToneCurve | null, after: ToneCurve | null): void {
+    const used = this.used;
+    this.used = null;
+    if (used === null || before === null || after === null || before === after) return;
+    this.say(`${used} The tone curve is now ${CURVE_NAMES[after]}.`);
   }
 
   /** SF-20: the section opens, or comes to the front again. */
@@ -394,7 +413,9 @@ export class SavedSection {
     const inUse = this.filaments.white();
     if (!entry || (inUse.kind === 'stored' && pointsOf(inUse) === pointsOf(entry.profile))) return;
     const done = this.filaments.useEntry(entry.profile);
-    this.say(`"${done.name}" is now in use${done.saved ? ', and saved in this browser' : ''}.${linear ? ' The tone curve is Linear, so this changes only the lit preview.' : ''}`);
+    const used = `"${done.name}" is now in use${done.saved ? ', and saved in this browser' : ''}.`;
+    this.say(`${used}${linear ? LINEAR_NOTE : ''}`);
+    this.used = used;
   }
 
   /** LB-35: a library entry as a submission file has it, with its photo in it, under the name SF-12 gives. */
@@ -498,7 +519,9 @@ export class SavedSection {
   use(name: string | null, linear: boolean): void {
     if (name === this.filaments.used) return;
     this.filaments.use(name);
-    this.say(name === null ? `${GENERIC_NAME} is now in use.` : `"${name}" is now in use.${linear ? ' The tone curve is Linear, so this changes only the lit preview.' : ''}`);
+    const used = name === null ? `${GENERIC_NAME} is now in use.` : `"${name}" is now in use.`;
+    this.say(name === null ? used : `${used}${linear ? LINEAR_NOTE : ''}`);
+    this.used = used;
   }
 
   /** SF-11, SF-14, SF-15: starts renaming a saved profile, or asks about deleting it; nothing else is being renamed or asked about then. */

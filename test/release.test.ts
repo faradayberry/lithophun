@@ -81,7 +81,9 @@ test('WR-10, WR-71: the site is static files only, and two runs give identical f
   }
   for (const name of names) {
     // LB-31: the library's index and its entries' photos are static files too.
-    assert.ok(name === '_headers' || /\.(html|css|js|wasm|png|svg)$/.test(name) || /^library\/(index\.json|[a-z0-9]+(-[a-z0-9]+)*\.jpg)$/.test(name), `${name}: only static files, and the host's _headers`);
+    // AT-31: Auto tone's face finder's cascade, an asset.
+    assert.ok(name === '_headers' || /\.(html|css|js|wasm|png|svg)$/.test(name) || /^library\/(index\.json|[a-z0-9]+(-[a-z0-9]+)*\.jpg)$/.test(name) || name === 'facefinder.bin', `${name}: only static files, and the host's _headers`);
+    if (name.endsWith('.bin')) assert.equal(site.ASSETS[name], 'inputs/F1/facefinder', name);
     // The only images: the presets' pictures, which are assets, and the pictures the gallery page shows (WR-82).
     if (name.endsWith('.png')) assert.ok(Object.hasOwn(site.ASSETS, name), `${name}: every PNG is an asset`);
     if (name.endsWith('.svg') || name.startsWith('gallery/')) assert.ok(pictures.includes(name), `${name}: every SVG is a picture of the gallery's, and gallery/ holds nothing else`);
@@ -93,10 +95,12 @@ test('WR-10, WR-71: the site is static files only, and two runs give identical f
   for (const [name, source] of Object.entries(site.KERNEL_FILES)) {
     assert.deepEqual(await readFile(`build/test-site-a/${name}`), await readFile(source), name);
   }
-  // DM-82, DM-89, MP-06: each preset's picture is a file of its own beside the page: its input, byte for byte. They are
-  // the dome's eleven maps and the Mona Lisa's two.
-  assert.deepEqual(site.ASSETS, Object.fromEntries(PRESET_PICTURES.map((p) => [p.file, `inputs/${p.input}/${p.file}`])));
-  assert.equal(Object.keys(site.ASSETS).length, 13);
+  // DM-82, DM-89, MP-06, GW-05: each preset's picture is a file of its own beside the page: its input, byte for byte.
+  // They are the dome's eleven maps, the Mona Lisa's two and the Great Wave. AT-31: so is Auto tone's face finder's
+  // cascade, input F1, as facefinder.bin.
+  assert.deepEqual(site.ASSETS, { ...Object.fromEntries(PRESET_PICTURES.map((p) => [p.file, `inputs/${p.input}/${p.file}`])), 'facefinder.bin': 'inputs/F1/facefinder' });
+  assert.equal(Object.keys(site.ASSETS).length, 15);
+  assert.deepEqual(await readFile('build/test-site-a/facefinder.bin'), await readFile('inputs/F1/facefinder'));
   for (const p of PRESET_PICTURES) {
     const shipped = a.find((f) => f.name === p.file);
     assert.ok(shipped, `${p.file} is missing`);
@@ -136,9 +140,10 @@ test('WR-11, LB-65: the code the site ships sends nothing anywhere, but a submis
     // entry's photo, from library/ on the same site, which carry nothing of the visitor's. LB-64: Send to the library,
     // the one request that carries something of the visitor's, a submission file they chose to send, to the address
     // that LIBRARY_SERVER gives, on the site the page came from; with none, as in the source release, it is never made.
+    // AT-31: Auto tone's face finder's cascade, from beside the page, when Auto tone first runs with Favor faces on.
     const fetches = [...code.matchAll(/\bfetch\s*\(([^)]*)\)/g)].map((m) => m[1].trim());
     const own: Record<string, string[]> = {
-      'build/web/main.js': ['file'],
+      'build/web/main.js': ['FACE_FINDER_FILE', 'file'],
       'build/web/saved-filaments.js': ["'library/index.json', { cache: 'no-cache' }", '`library/${file}`', 'section.server, request'],
     };
     assert.deepEqual(fetches, own[file] ?? [], `${file}: its fetch calls`);
@@ -420,7 +425,7 @@ test('WR-30, WR-31, WA-03: each class refuses over its level, offers the smalles
   assert.deepEqual({ ...SLICE1_LIMITS }, { warn: 1_000_000, refuse: 20_000_000 });
   assert.throws(() => checkSettings({ ...CYLINDER_DEFAULTS, pitch: pitchJustOver(20_000_000) }, 1), (e: unknown) => e instanceof Refusal && !(e instanceof PitchRefusal) && /^C-37: [\d,]+ triangles is over the budget of 20,000,000$/.test(e.message));
   assert.ok(checkSettings({ ...CYLINDER_DEFAULTS, pitch: pitchJustOver(10_000_000) }, 1).warnings.some((w) => w.startsWith('C-36: ')), 'just over the earlier 10,000,000: built, with C-36\'s warning');
-  assert.deepEqual(checkSettings({ ...CYLINDER_DEFAULTS }, 1).warnings.filter((w) => w.startsWith('C-36')), ['C-36: 1,264,542 triangles is over 1,000,000; a pitch of 0.225 mm brings it under']);
+  assert.deepEqual(checkSettings({ ...CYLINDER_DEFAULTS }, 1).warnings.filter((w) => w.startsWith('C-36')), ['C-36: 1,515,942 triangles is over 1,000,000; a pitch of 0.247 mm brings it under']);
 });
 
 test('WA-10, WR-31, WR-33: the Moon dome at 0.095 mm is refused on a desktop and by the Node command, each naming 20,000,000; at 0.1 mm neither refuses; a phone or tablet refuses both', () => {
@@ -532,12 +537,12 @@ test('WR-40: the device check builds each shape at its defaults, then at about 0
     plan.forEach((job, k) => assert.equal(job.index, k));
   }
   // A phone or tablet: as before, 23 jobs. A desktop: the cylinder, the dome and the colour panel each add their
-  // about 16 and 20 million jobs, 29 in all. Each 20 million job is at the pitch nearest it; the cylinder's, at
-  // C-07's finest 0.05 mm, and the dome's come out a little over 20,000,000. The check itself has no limit.
+  // about 16 and 20 million jobs, 29 in all. Each 20 million job is at the pitch nearest it; the dome's comes out a
+  // little over 20,000,000. The check itself has no limit.
   assert.equal(checkPlan('phone or tablet').length, 23);
   const desktop = checkPlan('desktop');
   assert.equal(desktop.length, 29);
-  assert.deepEqual(desktop.filter((j) => j.label === 'about 20 million').map((j) => [j.shape, j.pitch, j.expected]), [['cylinder', 0.05, 20_138_162], ['dome', 0.099, 20_058_688], ['colour', 0.084, 19_868_238]]);
+  assert.deepEqual(desktop.filter((j) => j.label === 'about 20 million').map((j) => [j.shape, j.pitch, j.expected]), [['cylinder', 0.055, 19_970_900], ['dome', 0.099, 20_058_688], ['colour', 0.084, 19_868_238]]);
   assert.deepEqual(desktop.filter((j) => j.label === 'about 16 million').map((j) => j.shape), ['cylinder', 'dome', 'colour']);
   // The page plans for its own class of device and gives that class's levels, which WR-31 v1.2 settles for every class:
   // no class waits for this check any more.
@@ -569,7 +574,7 @@ test('WR-40, WA-05: a shape stops at its first failure, and a reload records the
   const report = checkReport(plan, state);
   assert.match(report, /Browser: a browser/);
   assert.match(report, /Device class: desktop/);
-  assert.match(report, /cylinder\tabout 1 million\t0\.225\t/);
+  assert.match(report, /cylinder\tabout 1 million\t0\.246\t/);
   assert.match(report, /FAILED: the tab was reloaded or closed during this job/);
   assert.match(report, /Not finished: next is nightlight, defaults\./);
   // Finished once every shape has run or stopped.
@@ -640,6 +645,8 @@ test('WR-72, WA-08, DM-83, DM-90: the Licences page shows the project\'s licence
     'This product includes manifold-3d 3.2.1 (Apache License 2.0), with Clipper2 (Boost Software License 1.0) inside its WebAssembly.',
     // SR-41 v1.3: in American spelling (SR-46).
     'The preset maps under inputs/ are not covered by this project\'s license. Each map\'s credit and terms are in its SOURCE.txt and on the Licenses page.',
+    // AT-38 (Auto tone v1.1): the face finder's cascade, with its copyright line and license.
+    'Auto tone\'s face finder uses pico\'s trained face cascade, input F1 (inputs/F1/facefinder, shipped as facefinder.bin), Copyright (c) 2013 Nenad Markus, under the MIT License. Its text is in inputs/F1/LICENSE and on the Licenses page.',
     // LB-51: the library's line, at the end.
     'The filament profiles and photos under library/ were given to the public domain (CC0 1.0) by those who sent them in.',
     '',
@@ -970,7 +977,7 @@ test('WA-19, WR-86: with color on, the main page offers the color panel and the 
 });
 
 test('SR-03: each published SOURCE.txt starts at its File: line, and P1 has one with its bytes, hash, source page, author, licence and making', async () => {
-  for (const input of ['P1', 'P4', 'P5', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10']) {
+  for (const input of ['P1', 'P4', 'P5', 'P6', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10']) {
     const source = await text(`inputs/${input}/SOURCE.txt`);
     assert.match(source, /^File: /m, `${input}: a File: line`);
   }
@@ -1271,10 +1278,10 @@ test('WA-17, WR-72 v1.4: after the kernel\'s licence the Licenses page has "Buil
 
 // ---- WR-81 to WR-83, WA-18: the gallery.
 
-/** WR-82, WR-83: the gallery's six pictures and their captions, in order. */
+/** WR-82, WR-83: the gallery's six pictures and their captions, in order; GW-09: the cylinder's are the Great Wave's. */
 const GALLERY: [string, string][] = [
-  ['gallery/cylinder-off.svg', 'Cylinder lamp, light off'],
-  ['gallery/cylinder-on.svg', 'Cylinder lamp, light on'],
+  ['gallery/cylinder-off.svg', 'The Great Wave cylinder, light off'],
+  ['gallery/cylinder-on.svg', 'The Great Wave cylinder, light on'],
   ['gallery/nightlight-off.svg', 'Nightlight shade, light off'],
   ['gallery/nightlight-on.svg', 'Nightlight shade, light on'],
   ['gallery/dome-off.svg', 'Dome light, light off'],
@@ -1304,7 +1311,7 @@ test('WA-18, WR-81, SF-01: the top bar ends in a plain text link, Gallery, at it
   assert.ok(!/font-size/.test(/^\.topbar \{([^}]*)\}/m.exec(css)![1]), 'the bar\'s text is the page\'s');
 });
 
-test('WA-18, WR-82: the gallery page has its title, heading, two paragraphs and six captioned pictures in order; it lists them alone, runs no script and loads nothing from another site', async () => {
+test('WA-18, WR-82, GW-09: the gallery page has its title, heading, three paragraphs and six captioned pictures in order; it lists them alone, runs no script and loads nothing from another site', async () => {
   const gallery = site.pageText(root, 'gallery.html');
   assert.ok(site.PAGES.includes('gallery.html'));
   // Styled like the About page: its style sheet and body, a heading, and a link back to the main page.
@@ -1315,6 +1322,7 @@ test('WA-18, WR-82: the gallery page has its title, heading, two paragraphs and 
   assert.deepEqual([...section.matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => m[1]), [
     'Lithophanes printed from files made with Lithophun, each shown with its light off and on.',
     'The pictures here are placeholders: photos of real prints are coming soon.',
+    'The featured print is the cylinder\'s preset The Great Wave, 117 mm across and 120 mm tall. To print the same, choose Cylinder, then The Great Wave under Preset, on the Start tab.',
   ]);
   // Then the grid: each picture and its caption under it are one entry, which states the picture's size, 4:3, and its
   // text alternative (WR-83).
@@ -1442,9 +1450,9 @@ test('SR-28: in a browser the kernel loads from the site\'s kernel/; in Node fro
   assert.match(kernelUrl().href, /\/node_modules\/manifold-3d\/manifold\.js$/, 'here, in Node');
 });
 
-test('SR-07: the package is lithophun 1.1.0, Apache-2.0, private, with a one-line description; its lock\'s root says the same, so that an offline install still matches', async () => {
+test('SR-07 v1.5: the package is lithophun 1.2.0, Apache-2.0, private, with a one-line description; its lock\'s root says the same, so that an offline install still matches', async () => {
   const pkg = JSON.parse(new TextDecoder().decode(await readFile('package.json')));
-  assert.deepEqual([pkg.name, pkg.version, pkg.license, pkg.private], ['lithophun', '1.1.0', 'Apache-2.0', true]);
+  assert.deepEqual([pkg.name, pkg.version, pkg.license, pkg.private], ['lithophun', '1.2.0', 'Apache-2.0', true]);
   assert.ok(typeof pkg.description === 'string' && pkg.description.length > 20 && !pkg.description.includes('\n'), pkg.description);
   const lock = JSON.parse(new TextDecoder().decode(await readFile('package-lock.json')));
   const root = lock.packages[''];

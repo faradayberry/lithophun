@@ -54,6 +54,19 @@
 
       <section id="cylinder-settings" class="block shape">
         <h3>Cylinder</h3>
+        <!-- GW-01 to GW-06: the Great Wave loads its picture from the site as the photo, and sets Height, Fit diameter to photos and Repeat so that it goes twice round (ND-03). -->
+        <div class="field" id="cy-preset-field">
+          <div class="field-head"><span class="label" id="cy-preset-label">Preset</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="cy-preset-label">
+            <label><input type="radio" name="cy-preset" value="photo" checked form="choices" autocomplete="off"><span>Your photo</span></label>
+            <label><input type="radio" name="cy-preset" value="great-wave" form="choices" autocomplete="off"><span>The Great Wave</span></label>
+          </div>
+          <div id="cy-preset-about" hidden>
+            <div class="hint">The Great Wave off Kanagawa, after Katsushika Hokusai: a woodblock recut of about 1930. Public domain, via Wikimedia Commons.</div>
+            <div class="hint">It goes twice round a cylinder 117 mm across and 120 mm tall. With Fit diameter to photos on, it still goes twice round at any other height.</div>
+          </div>
+          <div id="cy-preset-status" class="hint" aria-live="polite"></div>
+        </div>
         <div id="part-cy-size">
           <div class="field">
             <div class="field-head"><label for="diameter-slider">Diameter</label><span class="box"><input id="diameter" type="text" inputmode="decimal" value="80" autocomplete="off"><span class="unit">mm</span></span></div>
@@ -65,7 +78,7 @@
             <div class="hint">The photos go exactly once round; the diameter follows.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="height-slider">Height</label><span class="box"><input id="height" type="text" inputmode="decimal" value="100" autocomplete="off"><span class="unit">mm</span></span></div>
+            <div class="field-head"><label for="height-slider">Height</label><span class="box"><input id="height" type="text" inputmode="decimal" value="120" autocomplete="off"><span class="unit">mm</span></span></div>
             <input id="height-slider" type="range" autocomplete="off">
           </div>
         </div>
@@ -126,7 +139,7 @@
           <div id="part-cy-hub">
             <div class="key">
               <div class="field">
-                <div class="field-head"><label for="hub-hole-slider">Hub hole diameter</label><span class="box"><input id="hub-hole" type="text" inputmode="decimal" value="30" autocomplete="off"><span class="unit">mm</span></span></div>
+                <div class="field-head"><label for="hub-hole-slider">Hub hole diameter</label><span class="box"><input id="hub-hole" type="text" inputmode="decimal" value="42" autocomplete="off"><span class="unit">mm</span></span></div>
                 <input id="hub-hole-slider" type="range" autocomplete="off">
                 <div class="hint">Measure the lamp's socket or fitting with calipers, and set the hole a little larger.</div>
               </div>
@@ -139,7 +152,7 @@
           </div>
           <div id="part-cy-spokes">
             <div class="field">
-              <div class="field-head"><label for="fitter-thickness-slider">Fitter thickness</label><span class="box"><input id="fitter-thickness" type="text" inputmode="decimal" value="3" autocomplete="off"><span class="unit">mm</span></span></div>
+              <div class="field-head"><label for="fitter-thickness-slider">Fitter thickness</label><span class="box"><input id="fitter-thickness" type="text" inputmode="decimal" value="5" autocomplete="off"><span class="unit">mm</span></span></div>
               <input id="fitter-thickness-slider" type="range" autocomplete="off">
               <div class="hint">The height of the hub and the spokes.</div>
             </div>
@@ -174,7 +187,7 @@
               <div class="hint">Measure the diameter of the part the clip goes round, and the height of the gap it sits in, with calipers. Set the clip height about 0.2 mm under the gap.</div>
             </div>
             <div class="field">
-              <div class="field-head"><label for="nl-clip-height-slider">Clip height</label><span class="box"><input id="nl-clip-height" type="text" inputmode="decimal" value="1.5" autocomplete="off"><span class="unit">mm</span></span></div>
+              <div class="field-head"><label for="nl-clip-height-slider">Clip height</label><span class="box"><input id="nl-clip-height" type="text" inputmode="decimal" value="2" autocomplete="off"><span class="unit">mm</span></span></div>
               <input id="nl-clip-height-slider" type="range" autocomplete="off">
               <div class="hint">The thickness of the clip plate.</div>
             </div>
@@ -194,7 +207,7 @@
             <div class="hint">Width and height follow the photo's shape.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-corner-slider">Corner radius</label><span class="box"><input id="nl-corner" type="text" inputmode="decimal" value="6" autocomplete="off"><span class="unit">mm</span></span></div>
+            <div class="field-head"><label for="nl-corner-slider">Corner radius</label><span class="box"><input id="nl-corner" type="text" inputmode="decimal" value="4" autocomplete="off"><span class="unit">mm</span></span></div>
             <input id="nl-corner-slider" type="range" autocomplete="off">
           </div>
         </div>
@@ -207,18 +220,18 @@
             </div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-opening-slider">Opening angle</label><span class="box"><input id="nl-opening" type="text" inputmode="decimal" value="130" autocomplete="off"><span class="unit">°</span></span></div>
+            <div class="field-head"><label for="nl-opening-slider">Opening angle</label><span class="box"><input id="nl-opening" type="text" inputmode="decimal" value="120" autocomplete="off"><span class="unit">°</span></span></div>
             <input id="nl-opening-slider" type="range" autocomplete="off">
             <div class="hint">C clip only.</div>
           </div>
           <div class="field">
-            <div class="field-head"><label for="nl-wall-slider">Clip wall</label><span class="box"><input id="nl-wall" type="text" inputmode="decimal" value="2" autocomplete="off"><span class="unit">mm</span></span></div>
+            <div class="field-head"><label for="nl-wall-slider">Clip wall</label><span class="box"><input id="nl-wall" type="text" inputmode="decimal" value="2.5" autocomplete="off"><span class="unit">mm</span></span></div>
             <input id="nl-wall-slider" type="range" autocomplete="off">
           </div>
         </div>
         <div id="part-nl-arm">
           <div class="field">
-            <div class="field-head"><label for="nl-standoff-slider">Standoff</label><span class="box"><input id="nl-standoff" type="text" inputmode="decimal" value="22" autocomplete="off"><span class="unit">mm</span></span></div>
+            <div class="field-head"><label for="nl-standoff-slider">Standoff</label><span class="box"><input id="nl-standoff" type="text" inputmode="decimal" value="20" autocomplete="off"><span class="unit">mm</span></span></div>
             <input id="nl-standoff-slider" type="range" autocomplete="off">
             <div class="hint">From the panel's back to the clip's center. It starts at the clip's outer radius plus the larger of 2 mm and the shoulder clearance.</div>
           </div>
@@ -631,6 +644,17 @@
           <div class="hint">Linear: thickness in proportion to the photo's gray value; it needs no profile. Perceptual: equal steps of lightness in the photo give equal steps of lightness in the light that passes. Transmission: the light that passes rises in a straight line with the photo's brightness.</div>
           <div id="linear-note" class="note" hidden>With Linear, the filament profile does not change the shape; it changes only the lit preview.</div>
         </div>
+        <!-- AT-01: Auto tone starts the Adjust tab, with Undo beside it after a change (AT-04) and Favor faces under its hint
+             (AT-30); the color panel has none. -->
+        <div id="part-tone-auto">
+          <div class="row"><button id="auto-tone" type="button" autocomplete="off" disabled>Auto tone</button><button id="auto-tone-undo" type="button" class="quiet" autocomplete="off" hidden>Undo</button></div>
+          <div class="hint">Tries thousands of settings of Brightness, Contrast and Gamma, and keeps the ones that suit this photo best.</div>
+          <div class="field">
+            <label class="switch-row"><span>Favor faces</span><input id="favor-faces" type="checkbox" role="switch" class="switch" checked form="choices" autocomplete="off"></label>
+            <div class="hint">Looks for faces in the photo, on this device, and puts any it is sure of first.</div>
+          </div>
+          <div id="auto-tone-status" class="hint" aria-live="polite"></div>
+        </div>
         <div id="polarity-field" class="field">
           <div class="field-head"><span class="label" id="polarity-label">Polarity</span></div>
           <div class="seg" role="radiogroup" aria-labelledby="polarity-label">
@@ -792,6 +816,18 @@
             <p>Submit to library, on the card of a profile you saved, builds the name from its six parts and puts the photo in the file you send. If the profile has no photo yet, Submit to library first asks for that photo and checks it against the profile. Each profile is checked by hand before it is added.</p>
           </section>
           <p id="saved-intro"></p>
+          <!-- HW-01 to HW-12: how it works, four charts that the script draws, and their key. -->
+          <section id="how-it-works" aria-labelledby="hw-title">
+            <h3 id="hw-title">How it works</h3>
+            <p id="hw-text" class="hint">How the Mona Lisa picture, the nightlight shade's preset, becomes walls and light, with the Tone tab's settings and the filament profile in use.</p>
+            <div id="hw-charts" class="hw-grid hw-1">
+              <div class="hw-chart"><h4>1. The photo's tones</h4><p class="hint">How much of the picture is at each tone, from black to white.</p><canvas id="hw-tones" class="hw-drawing" role="img"></canvas></div>
+              <div class="hw-chart"><h4>2. Tone map</h4><p class="hint">The wall thickness the tone curve gives each tone.</p><canvas id="hw-map" class="hw-drawing" role="img"></canvas></div>
+              <div class="hw-chart"><h4>3. Filament</h4><p class="hint">The share of light a wall of each thickness lets through.</p><canvas id="hw-filament" class="hw-drawing" role="img"></canvas></div>
+              <div class="hw-chart"><h4>4. Lit</h4><p class="hint">How bright each tone glows, as a share of the thinnest wall's light.</p><canvas id="hw-lit" class="hw-drawing" role="img"></canvas></div>
+            </div>
+            <ul id="hw-key" class="hw-key"></ul>
+          </section>
           <div class="row"><button id="saved-calibrate" type="button" autocomplete="off">Calibrate a filament</button><button id="saved-load" type="button" class="quiet" autocomplete="off">Load profile file</button></div>
           <!-- LB-18: photos too, chosen with their profile file; LB-28: Add photo's own chooser, for one photo. -->
           <input id="saved-file" type="file" accept=".json,application/json,image/png,image/jpeg" multiple hidden autocomplete="off">

@@ -75,9 +75,9 @@ test('MP-02, MP-06, MA-01: each shape\'s picture is its own file of input P5, by
   assert.ok(lo <= 2 && 2 <= hi);
 });
 
-test('MP-01, MP-09: the presets each shape offers: the dome its bodies as before, the nightlight shade and the color panel the Mona Lisa, the cylinder none', () => {
+test('MP-01, MP-09, GW-01: the presets each shape offers: the dome its bodies as before, the nightlight shade and the color panel the Mona Lisa, the cylinder the Great Wave', () => {
   const offered = Object.fromEntries(SHAPE_NAMES.map((shape) => [shape, PRESET_PICTURES.filter((p) => p.shape === shape).map((p) => p.preset)]));
-  assert.deepEqual(offered, { cylinder: [], nightlight: ['mona-lisa'], dome: BODY_PRESETS.map((p) => p.id), colour: ['mona-lisa'] });
+  assert.deepEqual(offered, { cylinder: ['great-wave'], nightlight: ['mona-lisa'], dome: BODY_PRESETS.map((p) => p.id), colour: ['mona-lisa'] });
   for (const body of BODY_PRESETS) {
     const { id, name, what, input, file, photo, bytes, sha256, settings } = presetPicture('dome', body.id)!;
     assert.deepEqual({ id, name, what, input, file, photo, bytes, sha256, settings }, { id: body.id, name: body.name, what: `${body.name} map`, input: body.input, file: body.file, photo: body.file, bytes: body.bytes, sha256: body.sha256, settings: body.settings });
@@ -98,7 +98,7 @@ test('MP-01, MP-09: the presets each shape offers: the dome its bodies as before
 const CREDIT = 'Mona Lisa by Leonardo da Vinci. Photo: Wilfredo Rodríguez (Wilfredor), CC0, via Wikimedia Commons.';
 const THICKNESS = 'Best with a maximum thickness of 5 mm, set under Tone.';
 
-test('MP-01, MP-03: the settings of both shapes start with Preset, Your photo and Mona Lisa, in the Start tab under Photo; its credit, and the color panel\'s second line, are hidden until it is chosen; the cylinder and the Node command have none', () => {
+test('MP-01, MP-03: the settings of both shapes start with Preset, Your photo and Mona Lisa, in the Start tab under Photo; its credit, and the color panel\'s second line, are hidden until it is chosen; the cylinder offers the Great Wave alone (GW-01), and the Node command none', () => {
   const sectionOf = (id: string) => {
     const at = html.indexOf(`<section id="${id}"`);
     assert.ok(at >= 0, id);
@@ -121,8 +121,8 @@ test('MP-01, MP-03: the settings of both shapes start with Preset, Your photo an
   }
   // WR-76: while color is held back, the color panel's is in a section that starts hidden, of a shape that cannot be chosen.
   assert.match(html, /<section id="colour-settings" class="block shape" hidden>/);
-  assert.ok(!/preset/i.test(sectionOf('cylinder-settings')), 'the cylinder has no Preset');
-  assert.deepEqual(tabsFor('inputs', 'cylinder')[0].parts, ['project-section', 'shape-section', 'photo-section']);
+  assert.deepEqual([...sectionOf('cylinder-settings').matchAll(/name="(\w+-preset)" value="([^"]+)"/g)].map((m) => [m[1], m[2]]), [['cy-preset', 'photo'], ['cy-preset', 'great-wave']]);
+  assert.deepEqual(tabsFor('inputs', 'cylinder')[0].parts, ['project-section', 'shape-section', 'photo-section', 'cy-preset-field']);
   const help = spawnSync(process.execPath, ['build/src/cli/lithophun.js', '--help'], { encoding: 'utf8', env: { ...process.env, LITHOPHUN_TEST: 'color' } });
   assert.match(help.stdout + help.stderr, /--saturation N/, 'the help with color on');
   assert.ok(!/preset|mona/i.test(help.stdout + help.stderr), 'the Node command has no preset');
@@ -576,15 +576,13 @@ test('MA-07, MP-07: after the dome\'s maps, the Licenses page has "The Mona Lisa
   const page = site.licencesHtml('.');
   const at = page.indexOf('<section id="mona-lisa">');
   assert.ok(at > page.indexOf('<section id="map-pluto">') && at > page.indexOf('<section id="planet-maps">'), 'after the maps');
-  assert.equal(page.slice(at), [
+  assert.equal(page.slice(at, page.indexOf('\n</section>\n', at) + '\n</section>\n'.length), [
     '<section id="mona-lisa">',
     '<h2>The Mona Lisa pictures</h2>',
     '<p>Mona Lisa by Leonardo da Vinci. Photo: Wilfredo Rodríguez (Wilfredor), via Wikimedia Commons.</p>',
     '<p>License: CC0 1.0 (public-domain dedication; no attribution required). The painting is in the public domain. Source page: https://commons.wikimedia.org/wiki/File:Mona_Lisa_in_the_Louvre.jpg.</p>',
     "<p>The Mona Lisa preset loads mona-lisa-nightlight.png for the nightlight shade and mona-lisa-color.png for the color panel, each as the photo mona-lisa.png. Both were made from that photo, as 8-bit RGB PNGs. It was converted to sRGB, the frame and its shadow were trimmed off, and blue reflections in the protective glass were taken out of the dark hair and dress. The nightlight's picture is 1120 × 1420: the head and shoulders in black and white, with the contrast raised, and partly evened out for a lamp low behind the shade. The color panel's is 1600 × 2338: the whole painting, with stronger contrast and color, its blues drawn toward cyan, and the color noise of its darkest parts calmed.</p>",
     '</section>',
-    '</body>',
-    '</html>',
     '',
   ].join('\n'));
   const source = await text('inputs/P5/SOURCE.txt');

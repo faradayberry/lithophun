@@ -115,6 +115,18 @@ a { color: var(--accent); }
 #library-note h3 { margin: 8px 0 4px; }
 #library-note ul { margin: 4px 0; padding-left: 20px; }
 #library-note p { margin: 4px 0; }
+/* HW-01, HW-10: how it works, its four charts two by two, or one under another where the script finds the group narrower than 400 pixels, each drawing 3 by 2, and their key. The script draws them in the colors these rules give the page. */
+#how-it-works h4 { margin: 0; font-size: 13px; }
+.hw-grid { display: grid; gap: 14px 12px; margin-top: 8px; }
+.hw-grid.hw-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* HW-10: each chart is a column with its drawing at the foot. The grid makes both charts of a row as tall as the taller, and their drawings are as tall as each other, so their tops are level whatever the titles and hints above them take. */
+.hw-chart { min-width: 0; display: flex; flex-direction: column; }
+.hw-chart p.hint { margin: 2px 0 4px; }
+.hw-drawing { display: block; flex: none; width: 100%; height: auto; aspect-ratio: 3 / 2; margin-top: auto; }
+/* HW-08: the key, in the hint's color and size, each sample of a mark before its text. */
+.hw-key { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; padding: 0; color: var(--muted); font-size: 12px; }
+.hw-key li { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.hw-sample { flex: none; width: 22px; height: 12px; }
 /* LB-22, LB-26, LB-34: the form, the file's text and a library card's photo, as wide as the card and no wider. */
 .card-more { margin-top: 8px; overflow-wrap: anywhere; }
 .card-more canvas.photo { display: block; width: 100%; height: auto; margin-bottom: 6px; background: var(--stage); }

@@ -61,7 +61,7 @@ test('AC-03: Linear curve at defaults gives 3.000, 0.800 and 1.896 mm', async ()
     for (let k = 0; k < model.thickness.length; k++) {
       // Where the photo has come out of its border at its sides and under its top, and beside the groove at the back (CE-02
       // to CE-04), the curve alone gives the thickness, and the border is as thick as its setting.
-      const s = ((k % model.nU) * model.wrap) / model.nU, z = 100 - (Math.floor(k / model.nU) * 100) / model.nV;
+      const H = model.settings.height, s = ((k % model.nU) * model.wrap) / model.nU, z = H - (Math.floor(k / model.nU) * H) / model.nV;
       if (model.inPhoto[k]) {
         if (Math.min(s - s0, s1 - s) < 1.5 || z1 - z < 3 - expected) continue;
         photoSamples++;

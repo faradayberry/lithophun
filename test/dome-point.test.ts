@@ -346,6 +346,15 @@ const A631521: Record<string, Record<'3mf' | 'stl', { bytes: number; sha256: str
   'dome-moon': { '3mf': { bytes: 27251011, sha256: 'eee35779407db4131612c51760abe1cab4604a4072e270d66bad20c9717c2bcb' }, stl: { bytes: 121912084, sha256: '2a5d0b9b363c5aeceac0f3a559b4c32b6d2eb766a684b830b1ec5a198d62bb24' } },
 };
 
+/** ND-01, ND-02: the cylinder's and the shade's defaults at a631521, which made the files above. */
+const A631521_DEFAULTS = { cylinder: { height: 100, hubHole: 30, fitterThickness: 3 }, nightlight: { openingAngle: 130, clipHeight: 1.5, clipWall: 2, standoff: 22, cornerRadius: 6 } };
+
+/** ND-01, ND-02: the same two at their defaults since 16 December 2026, as this build made them. */
+const NEW_DEFAULTS: Record<string, Record<'3mf' | 'stl', { bytes: number; sha256: string }>> = {
+  cylinder: { '3mf': { bytes: 14860979, sha256: 'd08a6a15c2ba3f7270895e290ba4e297a2aa38b88bdea7a28b622a59228649cc' }, stl: { bytes: 72692584, sha256: '8885729adfce88430a4df290a55ca7454b751aa7232ca6c300e82294b770e667' } },
+  nightlight: { '3mf': { bytes: 1566872, sha256: 'b974b5f9811d27894c3cec0f97129fdc5858777774c914350ecad24b930e17aa' }, stl: { bytes: 11537484, sha256: '9d809812da0b3bd34c3a724d45cceb5c470647388c1773d933097c2a5723e039' } },
+};
+
 async function exportsOf(mesh: Mesh, job: string): Promise<Record<'3mf' | 'stl', { bytes: number; sha256: string }>> {
   const out = {} as Record<'3mf' | 'stl', { bytes: number; sha256: string }>;
   // The export needs only that the mesh passed; these meshes pass their own shapes' tests.
@@ -359,10 +368,12 @@ async function exportsOf(mesh: Mesh, job: string): Promise<Record<'3mf' | 'stl',
   return out;
 }
 
-test('DA-41: every shape at its defaults, and the dome with the pointed pole off, export byte for byte as commit a631521 did', { timeout: 900000 }, async () => {
+test('DA-41: every shape at its defaults, and the dome with the pointed pole off, export byte for byte as commit a631521 did, the cylinder and the shade at the defaults it had; and at their new defaults as this build does', { timeout: 900000 }, async () => {
   const photo = grey();
-  assert.deepEqual(await exportsOf((await buildCylinder(photo, {})).mesh, 'grey-cylinder'), A631521.cylinder, 'cylinder');
-  assert.deepEqual(await exportsOf((await buildNightlight(photo, {})).mesh, 'grey-nightlight'), A631521.nightlight, 'nightlight');
+  assert.deepEqual(await exportsOf((await buildCylinder(photo, A631521_DEFAULTS.cylinder)).mesh, 'grey-cylinder'), A631521.cylinder, 'cylinder');
+  assert.deepEqual(await exportsOf((await buildNightlight(photo, A631521_DEFAULTS.nightlight)).mesh, 'grey-nightlight'), A631521.nightlight, 'nightlight');
+  assert.deepEqual(await exportsOf((await buildCylinder(photo, {})).mesh, 'grey-cylinder'), NEW_DEFAULTS.cylinder, 'the cylinder at its new defaults');
+  assert.deepEqual(await exportsOf((await buildNightlight(photo, {})).mesh, 'grey-nightlight'), NEW_DEFAULTS.nightlight, 'the shade at its new defaults');
   assert.deepEqual(await exportsOf(buildStrip(), 'lithophun-calibration-strip'), A631521.strip, 'strip');
   assert.equal(DOME_DEFAULTS.pointedPole, false);
   assert.deepEqual(await exportsOf(roundGrey().mesh, 'grey-dome'), A631521.dome, 'dome');

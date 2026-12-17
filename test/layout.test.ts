@@ -352,8 +352,8 @@ test('UI-23: t_max starts at t_min + 0.2, t_min ends at t_max − 0.2, border th
   assert.deepEqual(rangeOf(numericSetting('dm-border-thickness'), at({ 't-min': 0.8 })), { lo: 0.8, hi: 20 });
   const start = derive(NIGHTLIGHT_DEFAULTS).outerRadius + Math.max(2, NIGHTLIGHT_DEFAULTS.shoulder);
   assert.deepEqual(rangeOf(numericSetting('nl-standoff'), defaultValue), { lo: Number(start.toFixed(9)), hi: 80 });
-  assert.equal(rangeOf(numericSetting('nl-standoff'), defaultValue).lo, 14.9);
-  assert.deepEqual(rangeOf(numericSetting('nl-standoff'), at({ 'nl-shoulder': 1 })), { lo: 12.9, hi: 80 });
+  assert.equal(rangeOf(numericSetting('nl-standoff'), defaultValue).lo, 15.4); // with ND-01's clip wall of 2.5 mm
+  assert.deepEqual(rangeOf(numericSetting('nl-standoff'), at({ 'nl-shoulder': 1 })), { lo: 13.4, hi: 80 });
   // A setting that is not a number, or ends that leave no range, give way to the setting's own range.
   assert.deepEqual(rangeOf(numericSetting('t-max'), at({ 't-min': NaN })), { lo: 0.4, hi: 20 });
   assert.deepEqual(rangeOf(numericSetting('t-min'), at({ 't-max': 0.3 })), { lo: 0.2, hi: 5 });
@@ -399,7 +399,8 @@ test('UI-24: up to four options are a row of buttons, a longer or open list a dr
   // colour slots (CO-74), and the white profile's (SF-30).
   assert.deepEqual([...html.matchAll(/<select id="([^"]+)"/g)].map((m) => m[1]), ['dm-preset', 'cf-slot1', 'cf-slot2', 'cf-slot3', 'tone-profile']);
   const checkboxes = [...html.matchAll(/<input id="([^"]+)" type="checkbox"([^>]*)>/g)];
-  assert.deepEqual(checkboxes.map((m) => m[1]).sort(), ['cp-lock', 'dm-pointed', 'fit-diameter', 'fitter', 'nl-lock', 'pv-backlight', 'pv-lamp']);
+  // AT-30: Favor faces, under Auto tone.
+  assert.deepEqual(checkboxes.map((m) => m[1]).sort(), ['cp-lock', 'dm-pointed', 'favor-faces', 'fit-diameter', 'fitter', 'nl-lock', 'pv-backlight', 'pv-lamp']);
   for (const m of checkboxes) assert.match(m[2], /role="switch" class="switch"/, m[1]);
 });
 

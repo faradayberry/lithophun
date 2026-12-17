@@ -67,7 +67,7 @@ export interface CylinderSettings {
 
 export const CYLINDER_DEFAULTS: Readonly<CylinderSettings> = Object.freeze({
   diameter: 80,
-  height: 100,
+  height: 120, // ND-02 v1.1
   fit: 'keep',
   tMin: 0.8,
   tMax: 3.0,
@@ -88,9 +88,10 @@ export const CYLINDER_DEFAULTS: Readonly<CylinderSettings> = Object.freeze({
   repeat: 1,
   fitDiameter: false,
   fitter: true,
-  hubHole: 30,
+  // ND-02.
+  hubHole: 42,
   hubWidth: 5,
-  fitterThickness: 3,
+  fitterThickness: 5,
   spokeWidth: 6,
 });
 

@@ -1,0 +1,18 @@
+File: facefinder
+  Bytes: 239,632
+  SHA-256: d8014993e7298c7b1865d1f8b855d6dbf4ec5c808bf879e2091ab6837abf90cd
+  What it is: the trained face cascade of pico (object detection with pixel intensity comparisons organized in decision
+  trees) by Nenad Markus: 468 trees of depth 6, the cascade that pico's README calls its archived 2013 one.
+Source: https://github.com/nenadmarkus/pico, file bench/cascades/facefinder at commit
+  6ed0feb156a66965b0383fa0e1f5cf2573239567 (the master branch on 16 December 2026)
+  File URL: https://raw.githubusercontent.com/nenadmarkus/pico/master/bench/cascades/facefinder
+License: MIT, as LICENSE in this folder gives it, from the same commit: "Copyright (c) 2013 Nenad Markus".
+  The same bytes are also at rnt/cascades/facefinder in the repository's commit c2e81f9d23cc11d1a612fd21e4f9de0921a5d0d9
+  of 2013, whose license then forbade commercial and military use. The repository has since been put under the MIT
+  license, and this input relies on its current copy and license.
+Paper: N. Markus, M. Frljak, I. S. Pandzic, J. Ahlberg and R. Forchheimer, "Object Detection with Pixel Intensity Comparisons
+  Organized in Decision Trees", arXiv:1305.4537 (2013).
+Calibration, 16 December 2026, with a reference finder on Auto tone's working pictures (each photo averaged down to
+  at most 512 pixels on its longer side): the Mona Lisa nightlight picture has one face, score 151.60, and the Mona Lisa
+  color picture one, score 168.61. The Great Wave, inputs P1 (cats), P2 and P3, and the maps of the dome's presets have no
+  cluster scoring 2 or more. So a face needs a score of 20.

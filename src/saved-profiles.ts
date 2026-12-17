@@ -13,7 +13,7 @@ import type { ColourProfileSpec, SlotSpec } from './colour.js';
 import { COLOUR_PROFILES_KEY, colourProfilesFrom, DEFAULT_SLOT_CHOICES, loadSlotChoices, saveSlotChoices, slotSpecOf, type SlotChoice } from './colour-store.js';
 import { GENERIC_WHITE, type ProfilePhoto, type ProfileSpec, type StoredProfileSpec } from './profile.js';
 import { placeProfiles, type Project } from './project.js';
-import { loadTone, PROFILES_KEY, profilesFrom, readValue, saveTone, uniqueName, writeValue, type KeyValueStore, type SavedWhite } from './tone-store.js';
+import { loadProfileInUse, PROFILES_KEY, profilesFrom, readValue, saveProfileInUse, uniqueName, writeValue, type KeyValueStore, type SavedWhite } from './tone-store.js';
 
 export type SavedProfile = SavedWhite | ColourProfileSpec;
 /** The two lists: the white profiles, and the color panel's. */
@@ -294,7 +294,7 @@ export class SavedFilaments {
   constructor(private readonly store: KeyValueStore | null) {
     this.whites = new SavedList(store, PROFILES_KEY, profilesFrom, WHITE_PHOTOS);
     this.colours = new SavedList(store, COLOUR_PROFILES_KEY, colourProfilesFrom);
-    this.use(loadTone(store).profile);
+    this.use(loadProfileInUse(store));
     this.slotChoices = loadSlotChoices(store).map((c, k) => (c.kind === 'saved' && !this.colours.find(c.name) ? slotWith(null, k) : c));
   }
 
@@ -464,8 +464,7 @@ export class SavedFilaments {
   private followName(kind: ProfileKind, from: string, to: string | null): void {
     if (kind === 'white') {
       if (this.inUse === from) this.inUse = to;
-      const tone = loadTone(this.store);
-      if (tone.profile === from) saveTone(this.store, { ...tone, profile: to });
+      if (loadProfileInUse(this.store) === from) saveProfileInUse(this.store, to);
       return;
     }
     const follow = (slots: readonly SlotChoice[]) => slots.map((c, k) => (c.kind === 'saved' && c.name === from ? slotWith(to, k) : c));

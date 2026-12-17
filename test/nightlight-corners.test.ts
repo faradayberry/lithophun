@@ -18,6 +18,9 @@ import { inflateSync } from 'node:zlib';
 import { buildNightlight, lowerPanel, nightlightCut, nightlightSamples, NIGHTLIGHT_DEFAULTS, seamGroove, upperPanel, wholePanel, type NightlightModel, type NightlightSettings } from '../src/nightlight.js';
 import { cornerInset, panelMesh } from '../src/panel.js';
 import { Refusal } from '../src/cylinder.js';
+
+/** ND-01: the shade's measurements before 16 December 2026, at which the numbers below were worked out by hand. */
+const BEFORE_ND01: Partial<NightlightSettings> = { openingAngle: 130, clipHeight: 1.5, clipWall: 2, standoff: 22, cornerRadius: 6 };
 import { luminance, resample, toneMapper } from '../src/photo.js';
 import { GENERIC_WHITE } from '../src/profile.js';
 import { PREVIEW_DIVISIONS, previewNightlight, PRINT_DIVISIONS } from '../src/preview-mesh.js';
@@ -130,18 +133,19 @@ function samplesByRule(photo: Rgba8, given: Partial<NightlightSettings>) {
 test('NL-31 to NL-34, NL-37: every sample of the panel is where the rules put it, and as thick', () => {
   const tall = waves(150, 200), wide = waves(200, 110), narrow = waves(30, 200), narrower = waves(10, 200);
   const jobs: [string, Rgba8, Partial<NightlightSettings>, { slope: boolean; rw: number }][] = [
-    ['the defaults', tall, {}, { slope: true, rw: 4 }],
-    ['a wide photo, with blank border above and below it', wide, {}, { slope: true, rw: 4 }],
-    ['Fill', wide, { fit: 'fill' }, { slope: true, rw: 4 }],
+    ['the defaults', tall, {}, { slope: true, rw: 2 }],
+    ['a wide photo, with blank border above and below it', wide, {}, { slope: true, rw: 2 }],
+    ['Fill', wide, { fit: 'fill' }, { slope: true, rw: 2 }],
     ['corner radius 12 mm', tall, { cornerRadius: 12 }, { slope: true, rw: 10 }],
     ['a corner radius no larger than the border width', tall, { cornerRadius: 2 }, { slope: true, rw: 0 }],
     ['square corners', tall, { cornerRadius: 0 }, { slope: true, rw: 0 }],
-    ['the Thin border style', tall, { borderStyle: 'thin' }, { slope: false, rw: 4 }],
-    ['a Thin border, its thickness finer than the 0.001 mm of I-08, under white', plain(150, 200, 255), { borderStyle: 'thin', tMin: 0.8004 }, { slope: false, rw: 4 }],
-    ['a thicker border of its own', tall, { borderThickness: 4.5 }, { slope: true, rw: 4 }],
-    ['no border width, the window reaching the top edge', tall, { borderWidth: 0, fit: 'fill' }, { slope: false, rw: 6 }],
+    ['the Thin border style', tall, { borderStyle: 'thin' }, { slope: false, rw: 2 }],
+    ['a Thin border, its thickness finer than the 0.001 mm of I-08, under white', plain(150, 200, 255), { borderStyle: 'thin', tMin: 0.8004 }, { slope: false, rw: 2 }],
+    ['a thicker border of its own', tall, { borderThickness: 4.5 }, { slope: true, rw: 2 }],
+    ['no border width, the window reaching the top edge', tall, { borderWidth: 0, fit: 'fill' }, { slope: false, rw: 4 }],
     // The photo is 9 mm wide there: its window's round corners have border above them, and the rest of its top has none.
-    ['no border width, a narrow photo', narrow, { borderWidth: 0 }, { slope: true, rw: 5.475 }],
+    // At the corner radius of 6 mm the window's half width, 5.475 mm, limits r_w.
+    ['no border width, a narrow photo', narrow, { borderWidth: 0, cornerRadius: 6 }, { slope: true, rw: 5.475 }],
     // Its sides come out of the border over a quarter of the window's 3.55 mm each.
     ['a photo under 6 mm wide', narrower, {}, { slope: true, rw: 1.775 }],
   ];
@@ -238,7 +242,7 @@ for (const [name, settings] of NA10) {
   });
 }
 
-test('NA-11: the job of NA-01: the panel\'s side edges follow the outline at every grid row, from 6 to 54 mm at the top and from 4.392 to 55.608 mm on the bed', async () => {
+test('NA-11: the job of NA-01: the panel\'s side edges follow the outline at every grid row, from 4 to 56 mm at the top and from 2.928 to 57.072 mm on the bed', async () => {
   const m = await buildNightlight(plain(300, 400, 128));
   const p = pointsOf(m);
   const lo = new Float64Array(401).fill(Infinity), hi = new Float64Array(401).fill(-Infinity);
@@ -250,11 +254,11 @@ test('NA-11: the job of NA-01: the panel\'s side edges follow the outline at eve
     hi[j] = Math.max(hi[j], p[i]);
   }
   for (let j = 0; j <= 400; j++) {
-    const l = inset(80 - j * 0.2, 80, 6);
+    const l = inset(80 - j * 0.2, 80, 4);
     assert.ok(Math.abs(lo[j] - l) <= 0.001 && Math.abs(hi[j] - (60 - l)) <= 0.001, `row ${j}: from ${lo[j]} to ${hi[j]} mm, for an inset of ${l}`);
   }
-  assert.ok(Math.abs(lo[0] - 6) <= 0.001 && Math.abs(hi[0] - 54) <= 0.001, `the top edge, ${lo[0]} to ${hi[0]}`);
-  assert.ok(Math.abs(lo[400] - 4.392) <= 0.001 && Math.abs(hi[400] - 55.608) <= 0.001, `the edge on the bed, ${lo[400]} to ${hi[400]}`);
+  assert.ok(Math.abs(lo[0] - 4) <= 0.001 && Math.abs(hi[0] - 56) <= 0.001, `the top edge, ${lo[0]} to ${hi[0]}`);
+  assert.ok(Math.abs(lo[400] - 2.928) <= 0.001 && Math.abs(hi[400] - 57.072) <= 0.001, `the edge on the bed, ${lo[400]} to ${hi[400]}`);
   // The corners' points round the panel are on NL-31's curve and nowhere else: at 30 mm up the sides are straight.
   assert.ok(Math.abs(lo[250]) <= 1e-4 && Math.abs(hi[250] - 60) <= 1e-4);
 });
@@ -403,11 +407,11 @@ test('NL-35: lower part A is the outline\'s own solid below the cut, with points
   }
 });
 
-test('NA-15: the preview at the defaults, Print pitch off and on: each smooth point opposite its relief point, nothing outside the outline, and no groove; with square corners the points as before, but for the soft sides and the slope', { timeout: 600000 }, async () => {
+test('NA-15: the preview at the defaults before ND-01, Print pitch off and on: each smooth point opposite its relief point, nothing outside the outline, and no groove; with square corners the points as before, but for the soft sides and the slope', { timeout: 600000 }, async () => {
   const image = await photoP1();
   const before = mapBefore(image);
   for (const [mode, divisions] of [['off', PREVIEW_DIVISIONS], ['on', PRINT_DIVISIONS]] as const) {
-    const d = previewNightlight(image, {}, divisions);
+    const d = previewNightlight(image, BEFORE_ND01, divisions);
     const f = d.smooth!;
     assert.equal(f.kind, 'plane');
     assert.ok(Math.abs(f.y - 3) < 1e-9);
@@ -428,12 +432,12 @@ test('NA-15: the preview at the defaults, Print pitch off and on: each smooth po
       assert.ok(d.positions[k] >= l - 1e-4 && d.positions[k] <= 60 - l + 1e-4, `Print pitch ${mode}: the point (${d.positions[k]}, ${d.positions[k + 2]}) lies outside the outline`);
     }
     // NL-36: the preview leaves the seam groove out: it has as many points and triangles as before.
-    assert.ok(seamGroove(nightlightSamples(image, {})));
+    assert.ok(seamGroove(nightlightSamples(image, BEFORE_ND01)));
     assert.deepEqual([d.positions.length / 3, d.indices.length / 3], [122_813, 243_156]);
     // Square corners.
-    const square = previewNightlight(image, { cornerRadius: 0 }, divisions);
+    const square = previewNightlight(image, { ...BEFORE_ND01, cornerRadius: 0 }, divisions);
     const s = square.smooth!;
-    const { samples } = samplesByRule(image, { cornerRadius: 0 });
+    const { samples } = samplesByRule(image, { ...BEFORE_ND01, cornerRadius: 0 });
     const points = square.positions.slice(0, 3 * square.samples);
     let changed = 0, far = 0;
     for (let k = 0; k < square.samples; k++) {
@@ -464,14 +468,14 @@ test('NA-21: the job of NA-01: the groove in both side edges, 0.6 mm deep and 1 
     assert.ok(at(x, D - 3, 40) && at(x, D, 40), `the edge's front and back at x = ${x}`);
     // It closes at 6.6 and 79 mm up, in one point in the middle of the edge, on the outline there.
     for (const z of [6.6, 79]) {
-      const l = inset(z, 80, 6);
+      const l = inset(z, 80, 4);
       assert.ok(at(x === 0 ? l : 60 - l, D - 1.5, z) && !at(x === 0 ? l : 60 - l, D - 2, z), `it closes at z = ${z}`);
     }
   }
   // The points between the front and the back of the side edges are the groove's, and no others.
   let lo = Infinity, hi = -Infinity, deepest = 0, points = 0;
   for (let i = 0; i < p.length; i += 3) {
-    const l = inset(Math.max(0, p[i + 2]), 80, 6), side = Math.min(p[i] - l, 60 - l - p[i]);
+    const l = inset(Math.max(0, p[i + 2]), 80, 4), side = Math.min(p[i] - l, 60 - l - p[i]);
     if (side > 0.7 || p[i + 1] < D - 2.9 || p[i + 1] > D - 0.1 || p[i + 2] < 0.001) continue;
     lo = Math.min(lo, p[i + 2]);
     hi = Math.max(hi, p[i + 2]);
@@ -566,7 +570,8 @@ test('NA-16: a project saved before the corners were round opens with 6 mm; with
   const bytes = new Uint8Array(await readFile(P1));
   const image = decodePng(bytes, inflateSync);
   const settings: Record<string, unknown> = {};
-  for (const f of SHAPE_FIELDS.nightlight) settings[f.key] = NIGHTLIGHT_DEFAULTS[f.key as keyof NightlightSettings];
+  const then = { ...NIGHTLIGHT_DEFAULTS, ...BEFORE_ND01 };
+  for (const f of SHAPE_FIELDS.nightlight) settings[f.key] = then[f.key as keyof NightlightSettings];
   const job = (changes: Record<string, unknown>): Project => ({
     shape: 'nightlight',
     settings: { ...settings, pitch: 1, ...changes },
@@ -621,12 +626,12 @@ test('NL-44: Corner radius is the last setting of the Size tab, under Lock propo
   assert.deepEqual(hints(size), ["Width and height follow the photo's shape."]);
   assert.ok(size.indexOf('class="hint"') < size.indexOf('Corner radius'), 'the hint is Lock proportions\'s');
   assert.equal(hints(part('part-nl-key', 'part-nl-size'))[1], 'The thickness of the clip plate.');
-  assert.match(size, /<input id="nl-corner" type="text" inputmode="decimal" value="6" autocomplete="off"><span class="unit">mm<\/span>/);
+  assert.match(size, /<input id="nl-corner" type="text" inputmode="decimal" value="4" autocomplete="off"><span class="unit">mm<\/span>/);
   assert.match(await text('web/main.ts'), /\n {4}cornerRadius: num\('nl-corner'\),\n/);
   const help = spawnSync('node', ['build/src/cli/lithophun.js', '--help'], { encoding: 'utf8' });
   const lines = (help.stdout + help.stderr).split('\n').map((l) => l.trim());
   const at = lines.findIndex((l) => l.startsWith('--corner-radius MM'));
-  assert.ok(at > 0 && lines[at - 1].startsWith('--lock ') && /0 to 12, default 6/.test(lines[at]), lines[at]);
+  assert.ok(at > 0 && lines[at - 1].startsWith('--lock ') && /0 to 12, default 4\)/.test(lines[at]), lines[at]);
 });
 
 test('NL-47: the gallery\'s two drawings of the shade show round corners, on the panel and on the picture', async () => {
